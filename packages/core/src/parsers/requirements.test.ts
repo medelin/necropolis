@@ -2,8 +2,8 @@
 
 import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
-import { normalizePep503, parseRequirements } from './requirements';
-import type { Entry } from './types';
+import { normalizePep503, parseRequirements } from './requirements.js';
+import type { Entry } from './types.js';
 
 // Feature: core-analysis, Property 1: Parser never throws
 // Validates: Requirements 1.9
@@ -37,7 +37,7 @@ const genEntry: fc.Arbitrary<GenEntry> = fc.record({
   version: fc.stringMatching(/^[0-9]+\.[0-9]+\.[0-9]+$/),
   range: fc.constantFrom('>=1.0', '~=2.28', '!=2.0', '<2.0', '>1.0', '<=1.5'),
   extras: fc.option(fc.array(fc.stringMatching(/^[a-z0-9]{1,8}$/), { maxLength: 3 }), {
-    nil: undefined,
+    nil: null,
   }),
   marker: fc.option(
     fc.constantFrom(
@@ -46,7 +46,7 @@ const genEntry: fc.Arbitrary<GenEntry> = fc.record({
       'extra == "security"',
       'python_version < "3.12"',
     ),
-    { nil: undefined },
+    { nil: null },
   ),
 });
 

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 import { describe, expect, it } from 'vitest';
-import { parseRequirements } from './requirements';
+import { parseRequirements } from './requirements.js';
 
 // Requirements: 1.11
 

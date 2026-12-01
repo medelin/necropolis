@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
-import type { Entry, ParseResult, ParseWarning } from './types';
+import type { Entry, ParseResult, ParseWarning } from './types.js';
 
 /**
  * PEP 503 name normalisation: lowercase, runs of `-`, `_`, `.` → single `-`.

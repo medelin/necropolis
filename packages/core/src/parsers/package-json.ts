@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
-import type { Entry, ParseResult, ParseWarning } from './types';
+import type { Entry, ParseResult, ParseWarning } from './types.js';
 
 /**
  * Specifier prefixes that cause an entry to be skipped with a warning.

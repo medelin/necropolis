@@ -2,8 +2,8 @@
 
 import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
-import { parsePackageJson } from './package-json';
-import type { Entry } from './types';
+import { parsePackageJson } from './package-json.js';
+import type { Entry } from './types.js';
 
 // Feature: core-analysis, Property 3: package.json round-trip
 // Validates: Requirements 2.8
