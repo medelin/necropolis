@@ -1,0 +1,27 @@
+{
+  "capturedAt": "2025-01-15T10:00:00Z",
+  "info": {
+    "name": "pycrypto",
+    "version": "2.6.1",
+    "yanked": false,
+    "yanked_reason": null,
+    "summary": "Cryptographic modules for Python.",
+    "home_page": "http://www.dlitz.net/software/pycrypto",
+    "project_urls": {
+      "Homepage": "http://www.dlitz.net/software/pycrypto",
+      "Repository": "https://github.com/dlitz/pycrypto"
+    },
+    "classifiers": [
+      "Development Status :: 4 - Beta",
+      "Programming Language :: Python :: 2.7"
+    ]
+  },
+  "releases": {
+    "2.6.1": [
+      { "filename": "pycrypto-2.6.1.tar.gz", "upload_time_iso_8601": "2013-10-20T16:05:04.000000Z", "yanked": false, "yanked_reason": null }
+    ],
+    "2.6": [
+      { "filename": "pycrypto-2.6.tar.gz", "upload_time_iso_8601": "2013-01-16T20:03:09.000000Z", "yanked": false, "yanked_reason": null }
+    ]
+  }
+}

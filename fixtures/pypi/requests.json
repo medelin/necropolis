@@ -5,7 +5,29 @@
     "version": "2.32.3",
     "yanked": false,
     "yanked_reason": null,
-    "classifiers": []
+    "summary": "Python HTTP for Humans.",
+    "home_page": null,
+    "project_urls": {
+      "Homepage": "https://requests.readthedocs.io",
+      "Repository": "https://github.com/psf/requests",
+      "Source": "https://github.com/psf/requests"
+    },
+    "classifiers": [
+      "Development Status :: 5 - Production/Stable",
+      "Intended Audience :: Developers",
+      "Programming Language :: Python :: 3"
+    ]
   },
-  "releases": {}
+  "releases": {
+    "2.32.3": [
+      { "filename": "requests-2.32.3-py3-none-any.whl", "upload_time_iso_8601": "2024-05-29T15:39:00.512000Z", "yanked": false, "yanked_reason": null },
+      { "filename": "requests-2.32.3.tar.gz", "upload_time_iso_8601": "2024-05-29T15:37:23.379087Z", "yanked": false, "yanked_reason": null }
+    ],
+    "2.31.0": [
+      { "filename": "requests-2.31.0.tar.gz", "upload_time_iso_8601": "2023-05-22T10:47:31.000000Z", "yanked": false, "yanked_reason": null }
+    ]
+  },
+  "urls": [
+    { "filename": "requests-2.32.3-py3-none-any.whl", "upload_time_iso_8601": "2024-05-29T15:39:00.512000Z", "yanked": false, "yanked_reason": null }
+  ]
 }

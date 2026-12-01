@@ -1,0 +1,29 @@
+{
+  "capturedAt": "2025-01-15T10:00:00Z",
+  "info": {
+    "name": "PyYAML",
+    "version": "6.0.2",
+    "yanked": false,
+    "yanked_reason": null,
+    "summary": "YAML parser and emitter for Python",
+    "home_page": null,
+    "project_urls": {
+      "Homepage": "https://pyyaml.org/",
+      "Repository": "https://github.com/yaml/pyyaml",
+      "Source Code": "https://github.com/yaml/pyyaml"
+    },
+    "classifiers": [
+      "Development Status :: 5 - Production/Stable",
+      "Programming Language :: Python :: 3"
+    ]
+  },
+  "releases": {
+    "6.0.2": [
+      { "filename": "pyyaml-6.0.2-cp312-cp312-manylinux_2_17_x86_64.whl", "upload_time_iso_8601": "2024-08-06T19:32:07.000000Z", "yanked": false, "yanked_reason": null },
+      { "filename": "pyyaml-6.0.2.tar.gz", "upload_time_iso_8601": "2024-08-06T19:31:19.000000Z", "yanked": false, "yanked_reason": null }
+    ],
+    "6.0.1": [
+      { "filename": "pyyaml-6.0.1.tar.gz", "upload_time_iso_8601": "2023-07-17T16:50:44.000000Z", "yanked": false, "yanked_reason": null }
+    ]
+  }
+}

@@ -1,0 +1,29 @@
+{
+  "capturedAt": "2025-01-15T10:00:00Z",
+  "info": {
+    "name": "urllib3",
+    "version": "2.2.1",
+    "yanked": false,
+    "yanked_reason": null,
+    "summary": "HTTP library with thread-safe connection pooling, file post, etc.",
+    "home_page": null,
+    "project_urls": {
+      "Homepage": "https://urllib3.readthedocs.io",
+      "Repository": "https://github.com/urllib3/urllib3",
+      "Source Code": "https://github.com/urllib3/urllib3"
+    },
+    "classifiers": [
+      "Development Status :: 5 - Production/Stable",
+      "Programming Language :: Python :: 3"
+    ]
+  },
+  "releases": {
+    "2.2.1": [
+      { "filename": "urllib3-2.2.1-py3-none-any.whl", "upload_time_iso_8601": "2024-01-30T03:56:23.000000Z", "yanked": false, "yanked_reason": null },
+      { "filename": "urllib3-2.2.1.tar.gz", "upload_time_iso_8601": "2024-01-30T03:54:49.000000Z", "yanked": false, "yanked_reason": null }
+    ],
+    "2.2.0": [
+      { "filename": "urllib3-2.2.0.tar.gz", "upload_time_iso_8601": "2024-01-09T19:41:00.000000Z", "yanked": false, "yanked_reason": null }
+    ]
+  }
+}

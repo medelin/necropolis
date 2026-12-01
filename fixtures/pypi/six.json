@@ -1,0 +1,29 @@
+{
+  "capturedAt": "2025-01-15T10:00:00Z",
+  "info": {
+    "name": "six",
+    "version": "1.16.0",
+    "yanked": false,
+    "yanked_reason": null,
+    "summary": "Python 2 and 3 compatibility utilities",
+    "home_page": null,
+    "project_urls": {
+      "Homepage": "https://github.com/benjaminp/six",
+      "Repository": "https://github.com/benjaminp/six",
+      "Source Code": "https://github.com/benjaminp/six"
+    },
+    "classifiers": [
+      "Development Status :: 5 - Production/Stable",
+      "Programming Language :: Python :: 2.7"
+    ]
+  },
+  "releases": {
+    "1.16.0": [
+      { "filename": "six-1.16.0-py2.py3-none-any.whl", "upload_time_iso_8601": "2021-01-02T22:01:21.000000Z", "yanked": false, "yanked_reason": null },
+      { "filename": "six-1.16.0.tar.gz", "upload_time_iso_8601": "2021-01-02T21:56:00.000000Z", "yanked": false, "yanked_reason": null }
+    ],
+    "1.15.0": [
+      { "filename": "six-1.15.0.tar.gz", "upload_time_iso_8601": "2020-05-16T22:15:00.000000Z", "yanked": false, "yanked_reason": null }
+    ]
+  }
+}

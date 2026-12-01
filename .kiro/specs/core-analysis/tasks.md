@@ -106,8 +106,8 @@ Build the pure analysis engine in `packages/core` — a TypeScript ES-module pac
     - File: `packages/core/src/sources/fixture-fetch.test.ts`
     - _Requirements: 7.7, 9.4_
 
-- [ ] 7. PyPI client
-  - [ ] 7.1 Implement `packages/core/src/sources/pypi.ts` exporting `fetchPypiData(name: string, pinnedVersion: string | undefined, deps: CoreDeps): Promise<RegistryData | null>`
+- [x] 7. PyPI client
+  - [x] 7.1 Implement `packages/core/src/sources/pypi.ts` exporting `fetchPypiData(name: string, pinnedVersion: string | undefined, deps: CoreDeps): Promise<RegistryData | null>`
     - For pinned packages: `GET https://pypi.org/pypi/<name>/<version>/json` and `GET https://pypi.org/pypi/<name>/json`
     - For unpinned packages: `GET https://pypi.org/pypi/<name>/json` only
     - Extract: latest version, upload date of latest release (earliest file upload time), `pinnedYanked`, `yankReason`, `isInactive` (classifier `Development Status :: 7 - Inactive`), `repositoryUrl`, `vulnerabilities`
@@ -115,7 +115,7 @@ Build the pure analysis engine in `packages/core` — a TypeScript ES-module pac
     - On network error or timeout: return `null` with an evidence item describing the failure; do not propagate the error
     - _Requirements: 3.1–3.5_
 
-  - [ ]* 7.2 Write fixture-based acceptance tests for the PyPI client
+  - [x]* 7.2 Write fixture-based acceptance tests for the PyPI client
     - Test 10 fixture packages covering yanked, Inactive-classifier, healthy, and 404 cases
     - Assert extracted field values match fixture data for each case
     - File: `packages/core/src/sources/pypi_client.fixture.test.ts`

@@ -1,0 +1,22 @@
+{
+  "capturedAt": "2025-01-15T10:00:00Z",
+  "info": {
+    "name": "driftwood",
+    "version": "1.2.0",
+    "yanked": true,
+    "yanked_reason": "critical bug in resolver loses files",
+    "summary": "Synthetic test package: pinned release yanked with a reason.",
+    "home_page": null,
+    "project_urls": {
+      "Homepage": "https://driftwood-py.example",
+      "Repository": "https://github.com/driftwood-py/driftwood"
+    },
+    "classifiers": [
+      "Development Status :: 4 - Beta",
+      "Programming Language :: Python :: 3"
+    ]
+  },
+  "urls": [
+    { "filename": "driftwood-1.2.0.tar.gz", "upload_time_iso_8601": "2024-03-01T17:24:00.000000Z", "yanked": true, "yanked_reason": "critical bug in resolver loses files" }
+  ]
+}

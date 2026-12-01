@@ -5,6 +5,20 @@
     "version": "2.28.0",
     "yanked": false,
     "yanked_reason": null,
-    "classifiers": []
-  }
+    "summary": "Python HTTP for Humans.",
+    "home_page": null,
+    "project_urls": {
+      "Homepage": "https://requests.readthedocs.io",
+      "Repository": "https://github.com/psf/requests",
+      "Source": "https://github.com/psf/requests"
+    },
+    "classifiers": [
+      "Development Status :: 5 - Production/Stable",
+      "Programming Language :: Python :: 3"
+    ]
+  },
+  "urls": [
+    { "filename": "requests-2.28.0-py3-none-any.whl", "upload_time_iso_8601": "2022-06-09T14:07:23.000000Z", "yanked": false, "yanked_reason": null },
+    { "filename": "requests-2.28.0.tar.gz", "upload_time_iso_8601": "2022-06-09T14:06:58.000000Z", "yanked": false, "yanked_reason": null }
+  ]
 }

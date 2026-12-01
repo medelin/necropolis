@@ -1,0 +1,29 @@
+{
+  "capturedAt": "2025-01-15T10:00:00Z",
+  "info": {
+    "name": "Flask",
+    "version": "3.0.3",
+    "yanked": false,
+    "yanked_reason": null,
+    "summary": "A simple framework for building complex web applications.",
+    "home_page": null,
+    "project_urls": {
+      "Homepage": "https://flask.palletsprojects.com",
+      "Repository": "https://github.com/pallets/flask",
+      "Source Code": "https://github.com/pallets/flask"
+    },
+    "classifiers": [
+      "Development Status :: 5 - Production/Stable",
+      "Programming Language :: Python :: 3.12"
+    ]
+  },
+  "releases": {
+    "3.0.3": [
+      { "filename": "flask-3.0.3-py3-none-any.whl", "upload_time_iso_8601": "2024-04-30T11:32:08.000000Z", "yanked": false, "yanked_reason": null },
+      { "filename": "flask-3.0.3.tar.gz", "upload_time_iso_8601": "2024-04-30T11:31:12.000000Z", "yanked": false, "yanked_reason": null }
+    ],
+    "3.0.2": [
+      { "filename": "flask-3.0.2.tar.gz", "upload_time_iso_8601": "2024-02-04T14:01:47.000000Z", "yanked": false, "yanked_reason": null }
+    ]
+  }
+}

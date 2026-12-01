@@ -22,6 +22,9 @@ export interface CoreDeps {
   fixtureMode?: boolean; // override fetch with fixture adapter
 }
 
+/** Cache TTL for registry responses: 24 hours, per the data-source budget. */
+export const CACHE_TTL_MS = 24 * 60 * 60 * 1000;
+
 export interface RegistryData {
   latestVersion: string;
   latestPublishedAt: string;      // ISO 8601

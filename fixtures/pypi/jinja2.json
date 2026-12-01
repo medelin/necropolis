@@ -1,0 +1,26 @@
+{
+  "capturedAt": "2025-01-15T10:00:00Z",
+  "info": {
+    "name": "Jinja2",
+    "version": "3.1.4",
+    "yanked": false,
+    "yanked_reason": null,
+    "summary": "A very fast and expressive template engine.",
+    "home_page": null,
+    "project_urls": {
+      "Homepage": "https://palletsprojects.com/p/jinja/",
+      "Repository": "https://github.com/pallets/jinja",
+      "Source Code": "https://github.com/pallets/jinja"
+    },
+    "classifiers": [
+      "Development Status :: 5 - Production/Stable",
+      "Programming Language :: Python :: 3"
+    ]
+  },
+  "releases": {
+    "3.1.4": [
+      { "filename": "jinja2-3.1.4-py3-none-any.whl", "upload_time_iso_8601": "2024-05-06T13:50:21.000000Z", "yanked": false, "yanked_reason": null },
+      { "filename": "jinja2-3.1.4.tar.gz", "upload_time_iso_8601": "2024-05-06T13:49:07.000000Z", "yanked": false, "yanked_reason": null }
+    ]
+  }
+}

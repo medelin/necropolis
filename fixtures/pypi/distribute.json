@@ -1,0 +1,27 @@
+{
+  "capturedAt": "2025-01-15T10:00:00Z",
+  "info": {
+    "name": "distribute",
+    "version": "0.7.3",
+    "yanked": false,
+    "yanked_reason": null,
+    "summary": "Easily download, build, install, upgrade, and uninstall Python packages",
+    "home_page": "http://packages.python.org/distribute",
+    "project_urls": {
+      "Homepage": "http://packages.python.org/distribute",
+      "Repository": "https://github.com/distribute/distribute"
+    },
+    "classifiers": [
+      "Development Status :: 7 - Inactive",
+      "Programming Language :: Python :: 2.7"
+    ]
+  },
+  "releases": {
+    "0.7.3": [
+      { "filename": "distribute-0.7.3.tar.gz", "upload_time_iso_8601": "2013-07-05T16:19:53.000000Z", "yanked": false, "yanked_reason": null }
+    ],
+    "0.6.49": [
+      { "filename": "distribute-0.6.49.tar.gz", "upload_time_iso_8601": "2013-05-22T11:36:04.000000Z", "yanked": false, "yanked_reason": null }
+    ]
+  }
+}
