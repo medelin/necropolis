@@ -92,7 +92,7 @@ describe("makeFixtureFetch — URL-to-path mapping", () => {
     // Confirm the fixture was resolved by its sha256 (not by name)
     // by checking the content matches what we put in the hash-named file.
     expect((data.results[0] as { vulns: { id: string }[] }).vulns[0].id).toBe(
-      "GHSA-test-0001-abcd"
+      "GHSA-9hjg-9r4m-mvj7"
     );
   });
 
@@ -136,11 +136,11 @@ describe("makeFixtureFetch — URL-to-path mapping", () => {
   it("6. OSV vuln detail: resolves to fixtures/osv/<id>.json", async () => {
     const fetch = makeFixtureFetch(makeNodeLoader());
     const res = await fetch(
-      "https://api.osv.dev/v1/vulns/GHSA-test-0001-abcd"
+      "https://api.osv.dev/v1/vulns/GHSA-j8r2-6x86-q33q"
     );
     expect(res.status).toBe(200);
     const data = (await res.json()) as { id: string };
-    expect(data.id).toBe("GHSA-test-0001-abcd");
+    expect(data.id).toBe("GHSA-j8r2-6x86-q33q");
   });
 });
 

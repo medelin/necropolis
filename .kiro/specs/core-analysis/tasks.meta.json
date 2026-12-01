@@ -479,6 +479,25 @@
         "chatSessionId": "sess_491f0b0b-ee55-4991-a3f3-18a6d28bf72b",
         "timestamp": 1796132447648
       }
+    ],
+    "13. Fixture capture script and full audit acceptance test": [
+      {
+        "executionId": "af1e04c0-6cfd-49a3-8da4-b885b10ea17a",
+        "chatSessionId": "sess_afce6818-f676-42e2-a2d0-bfbaf080018f",
+        "timestamp": 1796132629148
+      }
+    ],
+    "13.1 Implement `scripts/capture-fixtures.ts` issuing real network requests to PyPI, npm, and OSV.dev": [
+      {
+        "executionId": "af1e04c0-6cfd-49a3-8da4-b885b10ea17a",
+        "chatSessionId": "sess_afce6818-f676-42e2-a2d0-bfbaf080018f",
+        "timestamp": 1796132630843
+      },
+      {
+        "executionId": "af1e04c0-6cfd-49a3-8da4-b885b10ea17a",
+        "chatSessionId": "sess_afce6818-f676-42e2-a2d0-bfbaf080018f",
+        "timestamp": 1796133392490
+      }
     ]
   }
 }

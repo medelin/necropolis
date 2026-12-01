@@ -393,7 +393,7 @@ describe("fetchOsvVulnDetail (Req 5.5)", () => {
 // ---------------------------------------------------------------------------
 
 describe("OSV client against recorded fixtures", () => {
-  it("resolves the batch fixture for requests 2.28.0 and maps GHSA-test-0001-abcd", async () => {
+  it("resolves the batch fixture for requests 2.28.0 and maps the recorded advisories", async () => {
     const deps = makeDeps(makeFixtureFetch(makeNodeLoader()));
     const entries: Entry[] = [
       { name: "requests", ecosystem: "pypi", pinnedVersion: "2.28.0" },
@@ -402,25 +402,34 @@ describe("OSV client against recorded fixtures", () => {
     const result = await fetchOsvDataDetailed(entries, deps);
 
     expect(result.advisories.get("pypi:requests")).toEqual([
-      "GHSA-test-0001-abcd",
+      "GHSA-9hjg-9r4m-mvj7",
+      "GHSA-9wx4-h78v-vm56",
+      "GHSA-gc5v-m9x4-r6x2",
+      "GHSA-j8r2-6x86-q33q",
+      "PYSEC-2023-74",
+      "PYSEC-2026-1872",
+      "PYSEC-2026-1873",
+      "PYSEC-2026-2275",
     ]);
     expect(result.unknownStatus.size).toBe(0);
     const adv = result.evidence.find((e) =>
-      e.fact.includes("GHSA-test-0001-abcd")
+      e.fact.includes("GHSA-9hjg-9r4m-mvj7")
     );
     expect(adv).toBeDefined();
   });
 
-  it("resolves the advisory detail fixture for GHSA-test-0001-abcd", async () => {
+  it("resolves the advisory detail fixture for GHSA-j8r2-6x86-q33q", async () => {
     const deps = makeDeps(makeFixtureFetch(makeNodeLoader()));
 
     const doc = (await fetchOsvVulnDetail(
-      "GHSA-test-0001-abcd",
+      "GHSA-j8r2-6x86-q33q",
       deps
     )) as { id: string; summary: string };
 
-    expect(doc.id).toBe("GHSA-test-0001-abcd");
-    expect(doc.summary).toBe("Test advisory");
+    expect(doc.id).toBe("GHSA-j8r2-6x86-q33q");
+    expect(doc.summary).toBe(
+      "Unintended leak of Proxy-Authorization header in requests"
+    );
   });
 
   it("batch is served from cache on a repeated call with the same deps", async () => {

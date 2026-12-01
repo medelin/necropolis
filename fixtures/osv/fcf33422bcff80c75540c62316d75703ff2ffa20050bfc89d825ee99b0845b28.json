@@ -1,11 +1,1 @@
-{
-  "capturedAt": "2025-01-15T10:00:00Z",
-  "results": [
-    {
-      "vulns": [
-        { "id": "GHSA-test-0001-abcd" }
-      ]
-    },
-    { "vulns": [] }
-  ]
-}
+{"results":[{"vulns":[{"id":"GHSA-p8p7-x288-28g6","modified":"2026-09-10T03:49:52.915755Z"}]},{}],"capturedAt":"2026-12-01T13:46:52.117Z"}

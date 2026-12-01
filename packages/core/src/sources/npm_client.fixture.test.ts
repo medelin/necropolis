@@ -24,7 +24,7 @@ function makeNodeLoader() {
 }
 
 /** Capture date shared by every fixture (used as the deterministic clock). */
-const CAPTURED_AT = Date.parse("2025-01-15T10:00:00Z");
+const CAPTURED_AT = Date.parse("2026-12-01T13:46:52.117Z");
 
 const clock: Clock = { now: () => CAPTURED_AT };
 
@@ -72,7 +72,7 @@ describe("fetchNpmDataDetailed — fixture acceptance suite", () => {
     );
     expect(data).not.toBeNull();
     expect(data!.latestVersion).toBe("2.88.2");
-    expect(data!.latestPublishedAt).toBe("2020-02-11T20:32:40.014Z");
+    expect(data!.latestPublishedAt).toBe("2020-02-11T16:35:36.122Z");
     expect(data!.deprecated).toBe(
       "request has been deprecated, see https://github.com/request/request/issues/3142"
     );
@@ -98,7 +98,7 @@ describe("fetchNpmDataDetailed — fixture acceptance suite", () => {
     expect(data).not.toBeNull();
     expect(data!.latestVersion).toBe("6.1.3");
     expect(data!.deprecated).toContain("TSLint has been deprecated");
-    expect(data!.repositoryUrl).toBe("git+https://github.com/palantir/tslint.git");
+    expect(data!.repositoryUrl).toBe("https://github.com/palantir/tslint.git");
     // Deprecated latest, unpinned: only the /latest request is issued.
     expect(calls()).toBe(1);
     const facts = evidence.map((e) => e.fact).join(" | ");
@@ -120,33 +120,39 @@ describe("fetchNpmDataDetailed — fixture acceptance suite", () => {
     expect(calls()).toBe(1);
   });
 
-  it("4. colors (unpinned) — deprecated latest, no full-document request", async () => {
+  it("4. left-pad (unpinned) — deprecated latest, no full-document request", async () => {
     const { fetch, calls } = countingFetch();
     const { data, evidence } = await fetchNpmDataDetailed(
-      "colors",
-      undefined,
-      makeFixtureDeps(fetch)
-    );
-    expect(data!.latestVersion).toBe("1.4.0");
-    expect(data!.deprecated).toContain("no longer supported");
-    expect(data!.deprecatedPinned).toBeUndefined();
-    expect(calls()).toBe(1);
-    const facts = evidence.map((e) => e.fact).join(" | ");
-    expect(facts).toContain("deprecated");
-  });
-
-  it("5. left-pad (unpinned) — silent since 2017, healthy shape, 2 requests", async () => {
-    const { fetch, calls } = countingFetch();
-    const { data } = await fetchNpmDataDetailed(
       "left-pad",
       undefined,
       makeFixtureDeps(fetch)
     );
     expect(data!.latestVersion).toBe("1.3.0");
-    expect(data!.latestPublishedAt).toBe("2017-07-25T17:55:53.396Z");
-    expect(data!.deprecated).toBeUndefined();
+    expect(data!.deprecated).toBe("use String.prototype.padStart()");
     expect(data!.repositoryUrl).toBe(
-      "git+https://github.com/stevemao/left-pad.git"
+      "git+ssh://git@github.com/stevemao/left-pad.git"
+    );
+    // Deprecated latest, unpinned: only the /latest request is issued, so
+    // the publish date of the latest version is unavailable (empty string).
+    expect(data!.latestPublishedAt).toBe("");
+    expect(calls()).toBe(1);
+    const facts = evidence.map((e) => e.fact).join(" | ");
+    expect(facts).toContain("deprecated");
+  });
+
+  it("5. colors (unpinned) — silent since 2019, healthy shape, 2 requests", async () => {
+    const { fetch, calls } = countingFetch();
+    const { data } = await fetchNpmDataDetailed(
+      "colors",
+      undefined,
+      makeFixtureDeps(fetch)
+    );
+    expect(data!.latestVersion).toBe("1.4.0");
+    expect(data!.latestPublishedAt).toBe("2019-09-22T23:46:07.522Z");
+    expect(data!.deprecated).toBeUndefined();
+    expect(data!.deprecatedPinned).toBeUndefined();
+    expect(data!.repositoryUrl).toBe(
+      "git+ssh://git@github.com/Marak/colors.js.git"
     );
     expect(calls()).toBe(2);
   });
@@ -158,8 +164,8 @@ describe("fetchNpmDataDetailed — fixture acceptance suite", () => {
       undefined,
       makeFixtureDeps(fetch)
     );
-    expect(data!.latestVersion).toBe("4.21.2");
-    expect(data!.latestPublishedAt).toBe("2024-11-06T18:54:18.779Z");
+    expect(data!.latestVersion).toBe("5.3.0");
+    expect(data!.latestPublishedAt).toBe("2026-10-09T12:56:54.505Z");
     expect(data!.deprecated).toBeUndefined();
     expect(data!.repositoryUrl).toBe(
       "git+https://github.com/expressjs/express.git"
@@ -173,31 +179,31 @@ describe("fetchNpmDataDetailed — fixture acceptance suite", () => {
       undefined,
       makeFixtureDeps()
     );
-    expect(data!.latestVersion).toBe("4.17.21");
-    expect(data!.latestPublishedAt).toBe("2021-02-20T12:32:41.021Z");
+    expect(data!.latestVersion).toBe("4.18.1");
+    expect(data!.latestPublishedAt).toBe("2026-04-01T21:01:20.458Z");
     expect(data!.deprecated).toBeUndefined();
     expect(data!.repositoryUrl).toBe("git+https://github.com/lodash/lodash.git");
   });
 
-  it("8. ms (unpinned) — healthy, extracts time-map publish date", async () => {
+  it("8. ms (unpinned) — silent since 2020, extracts time-map publish date", async () => {
     const { data } = await fetchNpmDataDetailed(
       "ms",
       undefined,
       makeFixtureDeps()
     );
     expect(data!.latestVersion).toBe("2.1.3");
-    expect(data!.latestPublishedAt).toBe("2021-07-22T09:16:59.424Z");
+    expect(data!.latestPublishedAt).toBe("2020-12-08T13:54:35.223Z");
     expect(data!.repositoryUrl).toBe("git+https://github.com/vercel/ms.git");
   });
 
-  it("9. chalk (unpinned) — healthy, 2023 release", async () => {
+  it("9. chalk (unpinned) — healthy, 2026 release", async () => {
     const { data } = await fetchNpmDataDetailed(
       "chalk",
       undefined,
       makeFixtureDeps()
     );
-    expect(data!.latestVersion).toBe("5.3.0");
-    expect(data!.latestPublishedAt).toBe("2023-06-14T10:20:16.618Z");
+    expect(data!.latestVersion).toBe("6.0.1");
+    expect(data!.latestPublishedAt).toBe("2026-09-27T03:40:44.397Z");
     expect(data!.deprecated).toBeUndefined();
     expect(data!.repositoryUrl).toBe("git+https://github.com/chalk/chalk.git");
   });
@@ -209,12 +215,11 @@ describe("fetchNpmDataDetailed — fixture acceptance suite", () => {
       "4.3.4",
       makeFixtureDeps(fetch)
     );
-    expect(data!.latestVersion).toBe("4.4.0");
-    expect(data!.latestPublishedAt).toBe("2024-12-24T18:12:41.061Z");
+    expect(data!.latestVersion).toBe("4.4.3");
+    expect(data!.latestPublishedAt).toBe("2025-09-13T17:25:19.732Z");
     expect(data!.deprecated).toBeUndefined();
-    // 4.3.4 is not in the fixture's versions map → no deprecation message.
     expect(data!.deprecatedPinned).toBeUndefined();
-    expect(data!.repositoryUrl).toBe("git+https://github.com/debug-js/debug.git");
+    expect(data!.repositoryUrl).toBe("git://github.com/debug-js/debug.git");
     expect(calls()).toBe(2);
   });
 });
@@ -243,7 +248,7 @@ describe("fetchNpmDataDetailed — failure paths", () => {
     expect(evidence[0].source_url).toBe(
       "https://registry.npmjs.org/nonexistent-pkg/latest"
     );
-    expect(evidence[0].observed_at).toBe("2025-01-15T10:00:00.000Z");
+    expect(evidence[0].observed_at).toBe("2026-12-01T13:46:52.117Z");
     expect(calls).toBe(1);
   });
 
@@ -272,7 +277,7 @@ describe("fetchNpmDataDetailed — failure paths", () => {
       )
     ).toBeNull();
     const data = await fetchNpmData("express", undefined, makeFixtureDeps());
-    expect(data!.latestVersion).toBe("4.21.2");
-    expect(data!.latestPublishedAt).toBe("2024-11-06T18:54:18.779Z");
+    expect(data!.latestVersion).toBe("5.3.0");
+    expect(data!.latestPublishedAt).toBe("2026-10-09T12:56:54.505Z");
   });
 });

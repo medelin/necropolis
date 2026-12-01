@@ -230,7 +230,7 @@ Build the pure analysis engine in `packages/core` — a TypeScript ES-module pac
 - [x] 12. Checkpoint — Ensure all unit and property tests pass
   - Ensure all tests pass, ask the user if questions arise.
 
-- [ ] 13. Fixture capture script and full audit acceptance test
+- [-] 13. Fixture capture script and full audit acceptance test
   - [ ] 13.1 Implement `scripts/capture-fixtures.ts` issuing real network requests to PyPI, npm, and OSV.dev
     - Capture PyPI data for: `nose`, `pycrypto`, and at least 13 additional packages spanning healthy, adrift, and wreck states
     - Capture npm data for: `request`, `left-pad`, `node-uuid`, `tslint`, and at least 11 additional packages

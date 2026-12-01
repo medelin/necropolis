@@ -36,7 +36,7 @@ function makeNodeLoader() {
 }
 
 /** Capture date shared by every fixture (used as the deterministic clock). */
-const CAPTURED_AT = Date.parse("2025-01-15T10:00:00Z");
+const CAPTURED_AT = Date.parse("2026-12-01T13:46:52.117Z");
 
 const clock: Clock = { now: () => CAPTURED_AT };
 
@@ -79,8 +79,8 @@ const REQUIREMENTS_TXT = [
   "pyyaml==6.0.1",
   "six",
   "urllib3",
-  "distribute",
-  "driftwood==1.2.0",
+  "meld3",
+  "cryptography==37.0.3",
   "",
 ].join("\n");
 
@@ -161,7 +161,7 @@ function assertInvariants(
   for (const p of result.packages) {
     expect(p.evidence.length).toBeGreaterThan(0);
     for (const e of p.evidence) {
-      expect(e.observed_at).toBe("2025-01-15T10:00:00.000Z");
+      expect(e.observed_at).toBe("2026-12-01T13:46:52.117Z");
       // Same check the schema's `uri` format applies (validate.ts).
       expect(e.source_url).toMatch(/^[a-z][a-z0-9+.-]*:\/\//i);
     }
@@ -254,11 +254,12 @@ describe("audit() — schema conformance (Req 8.5)", () => {
 // will extend this file (or its recorded-fixture manifests) with assertions
 // such as:
 //   - nose 1.3.7 → wreck, presumed (silent since 2015)
-//   - driftwood 1.2.0 → wreck, yanked (explicit PyPI signal)
-//   - distribute → wreck, inactive (classifier 7)
+//   - cryptography 37.0.3 → wreck, yanked (explicit PyPI signal)
+//   - meld3 → wreck, inactive (classifier 7)
 //   - pycrypto 2.6.1 → wreck + contaminated (registry + OSV advisories)
 //   - request 2.88.0 → wreck, deprecated (npm signal) + contaminated
-//   - six → silent-since-2021 wording ("presumed lost", never "dead")
+//   - six → released 2024-12, alive near the threshold (never "dead"
+//     without an explicit registry signal)
 // ---------------------------------------------------------------------------
 
 describe("audit() — full-round known-state assertions (task 13.4, not implemented here)", () => {
