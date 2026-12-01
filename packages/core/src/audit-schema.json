@@ -1,0 +1,74 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://necropolis.app/schemas/audit-result.json",
+  "type": "object",
+  "required": ["summary", "packages", "warnings"],
+  "additionalProperties": false,
+  "properties": {
+    "summary": {
+      "type": "object",
+      "required": ["alive", "adrift", "wreck", "unknown", "contaminated"],
+      "additionalProperties": false,
+      "properties": {
+        "alive":        { "type": "integer", "minimum": 0 },
+        "adrift":       { "type": "integer", "minimum": 0 },
+        "wreck":        { "type": "integer", "minimum": 0 },
+        "unknown":      { "type": "integer", "minimum": 0 },
+        "contaminated": { "type": "integer", "minimum": 0 }
+      }
+    },
+    "packages": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/ScoredPackage" }
+    },
+    "warnings": {
+      "type": "array",
+      "items": { "type": "string" }
+    }
+  },
+  "$defs": {
+    "ScoredPackage": {
+      "type": "object",
+      "required": ["entry", "state", "contaminated", "ringCount", "evidence", "epitaph"],
+      "properties": {
+        "entry":       { "$ref": "#/$defs/Entry" },
+        "state":       { "enum": ["alive", "adrift", "wreck", "unknown"] },
+        "contaminated":{ "type": "boolean" },
+        "ringCount":   { "enum": [0, 1, 2, 3] },
+        "evidence":    { "type": "array", "items": { "$ref": "#/$defs/EvidenceItem" } },
+        "epitaph":     { "type": "string" },
+        "successor":   { "$ref": "#/$defs/Successor" }
+      }
+    },
+    "Entry": {
+      "type": "object",
+      "required": ["name", "ecosystem"],
+      "properties": {
+        "name":          { "type": "string" },
+        "ecosystem":     { "enum": ["pypi", "npm"] },
+        "pinnedVersion": { "type": "string" },
+        "range":         { "type": "string" },
+        "dev":           { "type": "boolean" },
+        "extras":        { "type": "array", "items": { "type": "string" } },
+        "marker":        { "type": "string" }
+      }
+    },
+    "EvidenceItem": {
+      "type": "object",
+      "required": ["fact", "source_url", "observed_at"],
+      "properties": {
+        "fact":        { "type": "string" },
+        "source_url":  { "type": "string", "format": "uri" },
+        "observed_at": { "type": "string", "format": "date-time" }
+      }
+    },
+    "Successor": {
+      "type": "object",
+      "required": ["name", "source_url"],
+      "properties": {
+        "name":       { "type": "string" },
+        "source_url": { "type": "string", "format": "uri" }
+      }
+    }
+  }
+}

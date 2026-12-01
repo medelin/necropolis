@@ -95,12 +95,12 @@ Build the pure analysis engine in `packages/core` — a TypeScript ES-module pac
     - _Requirements: 7.2_
 
 - [x] 6. Fixture-mode adapter
-  - [ ] 6.1 Implement `packages/core/src/sources/fixture-fetch.ts` exporting `makeFixtureFetch(): FetchFn`
+  - [x] 6.1 Implement `packages/core/src/sources/fixture-fetch.ts` exporting `makeFixtureFetch(): FetchFn`
     - Map URLs to fixture paths per the design's `urlToFixturePath` rules: PyPI single → `fixtures/pypi/<name>.json`; PyPI versioned → `fixtures/pypi/<name>-<ver>.json`; npm latest → `fixtures/npm/<name>-latest.json`; npm full → `fixtures/npm/<name>-full.json`; OSV batch → `fixtures/osv/<sha256>.json`; OSV detail → `fixtures/osv/<id>.json`
     - Throw an error named `FixtureNotFoundError` that includes the requested URL for any URL with no corresponding fixture file (Req 9.4)
     - _Requirements: 7.7, 9.4_
 
-  - [ ]* 6.2 Write unit tests for `makeFixtureFetch`
+  - [x]* 6.2 Write unit tests for `makeFixtureFetch`
     - Assert correct path mapping for one URL of each of the six URL patterns
     - Assert that an unknown URL throws `FixtureNotFoundError` with the URL in the message
     - File: `packages/core/src/sources/fixture-fetch.test.ts`
@@ -190,8 +190,8 @@ Build the pure analysis engine in `packages/core` — a TypeScript ES-module pac
     - File: `packages/core/src/scoring/scorer.test.ts`
     - **Validates: Requirements 6.12**
 
-- [ ] 11. Audit function, report renderer, and JSON schema
-  - [ ] 11.1 Complete `packages/core/src/audit.ts` implementing `audit(manifestText: string, kind: 'requirements.txt' | 'package.json', deps: CoreDeps): Promise<AuditResult>`
+- [x] 11. Audit function, report renderer, and JSON schema
+  - [x] 11.1 Complete `packages/core/src/audit.ts` implementing `audit(manifestText: string, kind: 'requirements.txt' | 'package.json', deps: CoreDeps): Promise<AuditResult>`
     - Dispatch to the correct parser based on `kind`
     - Wrap the injected `FetchFn` with `makeLimitedFetch` before passing to clients
     - Fetch PyPI or npm data and OSV data concurrently per package; collect `RegistryData` and advisory IDs
@@ -202,19 +202,19 @@ Build the pure analysis engine in `packages/core` — a TypeScript ES-module pac
     - On empty manifest: return `{ summary: {alive:0,adrift:0,wreck:0,unknown:0,contaminated:0}, packages: [], warnings: [] }`
     - _Requirements: 7.1–7.8, 8.1–8.2, 8.6_
 
-  - [ ] 11.2 Implement `packages/core/src/report/markdown.ts` exporting `renderMarkdown(result: AuditResult): string`
+  - [x] 11.2 Implement `packages/core/src/report/markdown.ts` exporting `renderMarkdown(result: AuditResult): string`
     - Produce a summary table with state counts, then a per-package table with columns: Package, State, Last Release, Advisories, Epitaph
     - Append evidence footnotes below the table as `- \`<name>\`: [source](url) · observed <timestamp>`
     - Use only standard Markdown pipe-table syntax; zero HTML tags
     - _Requirements: 8.3–8.4_
 
-  - [ ] 11.3 Write the JSON schema for `AuditResult` in `packages/core/src/audit-schema.json` matching the design's schema definition exactly; wire schema validation into `audit.ts` using a lightweight validator (e.g. `ajv` or a hand-rolled check) so every returned result is validated at runtime
+  - [x] 11.3 Write the JSON schema for `AuditResult` in `packages/core/src/audit-schema.json` matching the design's schema definition exactly; wire schema validation into `audit.ts` using a lightweight validator (e.g. `ajv` or a hand-rolled check) so every returned result is validated at runtime
     - _Requirements: 8.5_
 
-  - [ ] 11.4 Create `packages/core/src/index.ts` re-exporting `audit`, `AuditResult`, `config`, and `renderMarkdown`
+  - [x] 11.4 Create `packages/core/src/index.ts` re-exporting `audit`, `AuditResult`, `config`, and `renderMarkdown`
     - _Requirements: 8.1_
 
-  - [ ]* 11.5 Write unit tests for `report/markdown.ts`
+  - [x]* 11.5 Write unit tests for `report/markdown.ts`
     - Assert summary table contains correct state emoji and counts
     - Assert per-package table rows contain name, state label, last-release date, advisory count, and epitaph
     - Assert evidence footnotes appear below the tables and contain source links
@@ -222,7 +222,7 @@ Build the pure analysis engine in `packages/core` — a TypeScript ES-module pac
     - File: `packages/core/src/report/markdown.test.ts`
     - _Requirements: 8.3–8.4_
 
-  - [ ]* 11.6 Write schema-conformance test for the audit function
+  - [x]* 11.6 Write schema-conformance test for the audit function
     - Run `audit()` against each sample manifest in fixture mode; assert every result passes JSON schema validation
     - File: `packages/core/src/audit.fixture.test.ts` (partial — schema check portion)
     - _Requirements: 8.5_

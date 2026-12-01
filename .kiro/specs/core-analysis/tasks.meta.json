@@ -366,6 +366,119 @@
         "chatSessionId": "sess_b2f02b40-ebc5-470b-975b-cf36dee0f0c5",
         "timestamp": 1796130752603
       }
+    ],
+    "6.1 Implement `packages/core/src/sources/fixture-fetch.ts` exporting `makeFixtureFetch(): FetchFn`": [
+      {
+        "executionId": "cac6f7db-7b48-4c16-8db7-7e08e0018239",
+        "chatSessionId": "sess_491f0b0b-ee55-4991-a3f3-18a6d28bf72b",
+        "timestamp": 1796130851287
+      }
+    ],
+    "6.2 Write unit tests for `makeFixtureFetch`": [
+      {
+        "executionId": "cac6f7db-7b48-4c16-8db7-7e08e0018239",
+        "chatSessionId": "sess_491f0b0b-ee55-4991-a3f3-18a6d28bf72b",
+        "timestamp": 1796130856977
+      }
+    ],
+    "11.1 Complete `packages/core/src/audit.ts` implementing `audit(manifestText: string, kind: 'requirements.txt' | 'package.json', deps: CoreDeps): Promise<AuditResult>`": [
+      {
+        "executionId": "cac6f7db-7b48-4c16-8db7-7e08e0018239",
+        "chatSessionId": "sess_491f0b0b-ee55-4991-a3f3-18a6d28bf72b",
+        "timestamp": 1796131201073
+      },
+      {
+        "executionId": "cac6f7db-7b48-4c16-8db7-7e08e0018239",
+        "chatSessionId": "sess_491f0b0b-ee55-4991-a3f3-18a6d28bf72b",
+        "timestamp": 1796131247829
+      },
+      {
+        "executionId": "cac6f7db-7b48-4c16-8db7-7e08e0018239",
+        "chatSessionId": "sess_491f0b0b-ee55-4991-a3f3-18a6d28bf72b",
+        "timestamp": 1796131250028
+      },
+      {
+        "executionId": "cac6f7db-7b48-4c16-8db7-7e08e0018239",
+        "chatSessionId": "sess_491f0b0b-ee55-4991-a3f3-18a6d28bf72b",
+        "timestamp": 1796131734238
+      }
+    ],
+    "11.2 Implement `packages/core/src/report/markdown.ts` exporting `renderMarkdown(result: AuditResult): string`": [
+      {
+        "executionId": "cac6f7db-7b48-4c16-8db7-7e08e0018239",
+        "chatSessionId": "sess_491f0b0b-ee55-4991-a3f3-18a6d28bf72b",
+        "timestamp": 1796131204357
+      },
+      {
+        "executionId": "cac6f7db-7b48-4c16-8db7-7e08e0018239",
+        "chatSessionId": "sess_491f0b0b-ee55-4991-a3f3-18a6d28bf72b",
+        "timestamp": 1796131270254
+      },
+      {
+        "executionId": "cac6f7db-7b48-4c16-8db7-7e08e0018239",
+        "chatSessionId": "sess_491f0b0b-ee55-4991-a3f3-18a6d28bf72b",
+        "timestamp": 1796131737324
+      },
+      {
+        "executionId": "cac6f7db-7b48-4c16-8db7-7e08e0018239",
+        "chatSessionId": "sess_491f0b0b-ee55-4991-a3f3-18a6d28bf72b",
+        "timestamp": 1796131779780
+      }
+    ],
+    "11.3 Write the JSON schema for `AuditResult` in `packages/core/src/audit-schema.json` matching the design's schema definition exactly; wire schema validation into `audit.ts` using a lightweight validator (e.g. `ajv` or a hand-rolled check) so every returned result is validated at runtime": [
+      {
+        "executionId": "cac6f7db-7b48-4c16-8db7-7e08e0018239",
+        "chatSessionId": "sess_491f0b0b-ee55-4991-a3f3-18a6d28bf72b",
+        "timestamp": 1796131781951
+      },
+      {
+        "executionId": "cac6f7db-7b48-4c16-8db7-7e08e0018239",
+        "chatSessionId": "sess_491f0b0b-ee55-4991-a3f3-18a6d28bf72b",
+        "timestamp": 1796131910476
+      }
+    ],
+    "11.4 Create `packages/core/src/index.ts` re-exporting `audit`, `AuditResult`, `config`, and `renderMarkdown`": [
+      {
+        "executionId": "cac6f7db-7b48-4c16-8db7-7e08e0018239",
+        "chatSessionId": "sess_491f0b0b-ee55-4991-a3f3-18a6d28bf72b",
+        "timestamp": 1796131912729
+      },
+      {
+        "executionId": "cac6f7db-7b48-4c16-8db7-7e08e0018239",
+        "chatSessionId": "sess_491f0b0b-ee55-4991-a3f3-18a6d28bf72b",
+        "timestamp": 1796131953067
+      }
+    ],
+    "11. Audit function, report renderer, and JSON schema": [
+      {
+        "executionId": "cac6f7db-7b48-4c16-8db7-7e08e0018239",
+        "chatSessionId": "sess_491f0b0b-ee55-4991-a3f3-18a6d28bf72b",
+        "timestamp": 1796131953079
+      }
+    ],
+    "11.5 Write unit tests for `report/markdown.ts`": [
+      {
+        "executionId": "cac6f7db-7b48-4c16-8db7-7e08e0018239",
+        "chatSessionId": "sess_491f0b0b-ee55-4991-a3f3-18a6d28bf72b",
+        "timestamp": 1796131956630
+      },
+      {
+        "executionId": "cac6f7db-7b48-4c16-8db7-7e08e0018239",
+        "chatSessionId": "sess_491f0b0b-ee55-4991-a3f3-18a6d28bf72b",
+        "timestamp": 1796132010686
+      }
+    ],
+    "11.6 Write schema-conformance test for the audit function": [
+      {
+        "executionId": "cac6f7db-7b48-4c16-8db7-7e08e0018239",
+        "chatSessionId": "sess_491f0b0b-ee55-4991-a3f3-18a6d28bf72b",
+        "timestamp": 1796132012987
+      },
+      {
+        "executionId": "cac6f7db-7b48-4c16-8db7-7e08e0018239",
+        "chatSessionId": "sess_491f0b0b-ee55-4991-a3f3-18a6d28bf72b",
+        "timestamp": 1796132447648
+      }
     ]
   }
 }
