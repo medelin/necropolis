@@ -227,7 +227,7 @@ Build the pure analysis engine in `packages/core` — a TypeScript ES-module pac
     - File: `packages/core/src/audit.fixture.test.ts` (partial — schema check portion)
     - _Requirements: 8.5_
 
-- [ ] 12. Checkpoint — Ensure all unit and property tests pass
+- [x] 12. Checkpoint — Ensure all unit and property tests pass
   - Ensure all tests pass, ask the user if questions arise.
 
 - [ ] 13. Fixture capture script and full audit acceptance test
