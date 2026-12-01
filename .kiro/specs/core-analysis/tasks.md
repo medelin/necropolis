@@ -151,14 +151,14 @@ Build the pure analysis engine in `packages/core` — a TypeScript ES-module pac
     - File: `packages/core/src/sources/osv.test.ts`
     - _Requirements: 5.1–5.5_
 
-- [ ] 10. Scorer and epitaphs
-  - [ ] 10.1 Implement `packages/core/src/scoring/epitaph.ts` exporting `renderEpitaph(pkg: ScoredPackage): string`
+- [x] 10. Scorer and epitaphs
+  - [x] 10.1 Implement `packages/core/src/scoring/epitaph.ts` exporting `renderEpitaph(pkg: ScoredPackage): string`
     - Apply the seven epitaph templates from the design's template table (alive, adrift, wreck-deprecated, wreck-yanked, wreck-inactive, wreck-presumed, unknown)
     - Append `" Survived by {successor}."` when a successor is present
     - Never use the word "dead" unless an explicit registry signal is present
     - _Requirements: 6.9_
 
-  - [ ] 10.2 Implement the scoring logic in `packages/core/src/scoring/scorer.ts` exporting `scorePackage(entry: Entry, registry: RegistryData | null, advisoryIds: string[], clock: Clock, successors: Map<string, Successor>): ScoredPackage`
+  - [x] 10.2 Implement the scoring logic in `packages/core/src/scoring/scorer.ts` exporting `scorePackage(entry: Entry, registry: RegistryData | null, advisoryIds: string[], clock: Clock, successors: Map<string, Successor>): ScoredPackage`
     - Apply the priority-ordered state decision table from the design: no-response → `unknown`; explicit signal → `wreck`; age ≤ 24 mo → `alive`; age 24–48 mo → `adrift`; age > 48 mo → `wreck` (presumed)
     - Compute `contaminated` and `ringCount` from advisory count (0 → false/0; 1–2 → true/1; 3–5 → true/2; 6+ → true/3)
     - Attach `evidence[]` with `fact`, `source_url`, and `observed_at` (ISO 8601) for every material fact
@@ -167,15 +167,15 @@ Build the pure analysis engine in `packages/core` — a TypeScript ES-module pac
     - Use `config.ADRIFT_MONTHS` and `config.WRECK_MONTHS` throughout; never hardcode 24 or 48
     - _Requirements: 6.1–6.10_
 
-  - [ ] 10.3 Implement `packages/core/src/successors/lookup.ts` exporting `loadSuccessors(): Map<string, Successor>` that reads `data/successors.json` and returns a name-keyed map
+  - [x] 10.3 Implement `packages/core/src/successors/lookup.ts` exporting `loadSuccessors(): Map<string, Successor>` that reads `data/successors.json` and returns a name-keyed map
     - _Requirements: 6.10_
 
-  - [ ]* 10.4 Write unit tests for `scorer.ts` and `epitaph.ts`
+  - [x]* 10.4 Write unit tests for `scorer.ts` and `epitaph.ts`
     - `scorer.test.ts`: boundary values at exactly 24 months and 48 months; ring-count thresholds at 1, 2, 3, and 6 advisories; `contaminated = false` when no pinned version; each of the five state paths
     - `epitaph.test.ts`: one assertion per template row in the design's epitaph table (seven combinations); assert "dead" never appears without an explicit registry signal; assert successor appended correctly
     - _Requirements: 6.1–6.9_
 
-  - [ ]* 10.5 Write property test `prop_scoring_monotonic_age`
+  - [x]* 10.5 Write property test `prop_scoring_monotonic_age`
     - **Property 4: Scoring monotonic in age**
     - Generate two `RegistryData` records identical except `latestPublishedAt`; use an arbitrary clock; assert the package with the older date never receives a strictly healthier state
     - State ordering for comparison: `alive` > `adrift` > `wreck` > `unknown`
@@ -183,7 +183,7 @@ Build the pure analysis engine in `packages/core` — a TypeScript ES-module pac
     - File: `packages/core/src/scoring/scorer.test.ts`
     - **Validates: Requirements 6.11**
 
-  - [ ]* 10.6 Write property test `prop_scoring_monotonic_advisories`
+  - [x]* 10.6 Write property test `prop_scoring_monotonic_advisories`
     - **Property 5: Scoring monotonic in advisory count**
     - Generate two advisory-count integers `a > b ≥ 0`; assert `ringCount(a) ≥ ringCount(b)`
     - Tag comment: `// Feature: core-analysis, Property 5: Scoring monotonic in advisory count`

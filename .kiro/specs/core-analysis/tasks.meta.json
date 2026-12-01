@@ -287,6 +287,85 @@
         "chatSessionId": "sess_6b07821b-a9fc-4f3c-9c95-4968ede424b5",
         "timestamp": 1796129963668
       }
+    ],
+    "10.1 Implement `packages/core/src/scoring/epitaph.ts` exporting `renderEpitaph(pkg: ScoredPackage): string`": [
+      {
+        "executionId": "a75be11c-c2e6-4c99-89e8-d73d84e781be",
+        "chatSessionId": "sess_b2f02b40-ebc5-470b-975b-cf36dee0f0c5",
+        "timestamp": 1796130366397
+      },
+      {
+        "executionId": "a75be11c-c2e6-4c99-89e8-d73d84e781be",
+        "chatSessionId": "sess_b2f02b40-ebc5-470b-975b-cf36dee0f0c5",
+        "timestamp": 1796130470103
+      }
+    ],
+    "10.2 Implement the scoring logic in `packages/core/src/scoring/scorer.ts` exporting `scorePackage(entry: Entry, registry: RegistryData | null, advisoryIds: string[], clock: Clock, successors: Map<string, Successor>): ScoredPackage`": [
+      {
+        "executionId": "a75be11c-c2e6-4c99-89e8-d73d84e781be",
+        "chatSessionId": "sess_b2f02b40-ebc5-470b-975b-cf36dee0f0c5",
+        "timestamp": 1796130368766
+      },
+      {
+        "executionId": "a75be11c-c2e6-4c99-89e8-d73d84e781be",
+        "chatSessionId": "sess_b2f02b40-ebc5-470b-975b-cf36dee0f0c5",
+        "timestamp": 1796130520952
+      }
+    ],
+    "10.3 Implement `packages/core/src/successors/lookup.ts` exporting `loadSuccessors(): Map<string, Successor>` that reads `data/successors.json` and returns a name-keyed map": [
+      {
+        "executionId": "a75be11c-c2e6-4c99-89e8-d73d84e781be",
+        "chatSessionId": "sess_b2f02b40-ebc5-470b-975b-cf36dee0f0c5",
+        "timestamp": 1796130368813
+      },
+      {
+        "executionId": "a75be11c-c2e6-4c99-89e8-d73d84e781be",
+        "chatSessionId": "sess_b2f02b40-ebc5-470b-975b-cf36dee0f0c5",
+        "timestamp": 1796130470159
+      }
+    ],
+    "10. Scorer and epitaphs": [
+      {
+        "executionId": "a75be11c-c2e6-4c99-89e8-d73d84e781be",
+        "chatSessionId": "sess_b2f02b40-ebc5-470b-975b-cf36dee0f0c5",
+        "timestamp": 1796130520968
+      }
+    ],
+    "10.4 Write unit tests for `scorer.ts` and `epitaph.ts`": [
+      {
+        "executionId": "a75be11c-c2e6-4c99-89e8-d73d84e781be",
+        "chatSessionId": "sess_b2f02b40-ebc5-470b-975b-cf36dee0f0c5",
+        "timestamp": 1796130525252
+      },
+      {
+        "executionId": "a75be11c-c2e6-4c99-89e8-d73d84e781be",
+        "chatSessionId": "sess_b2f02b40-ebc5-470b-975b-cf36dee0f0c5",
+        "timestamp": 1796130679700
+      }
+    ],
+    "10.5 Write property test `prop_scoring_monotonic_age`": [
+      {
+        "executionId": "a75be11c-c2e6-4c99-89e8-d73d84e781be",
+        "chatSessionId": "sess_b2f02b40-ebc5-470b-975b-cf36dee0f0c5",
+        "timestamp": 1796130679746
+      },
+      {
+        "executionId": "a75be11c-c2e6-4c99-89e8-d73d84e781be",
+        "chatSessionId": "sess_b2f02b40-ebc5-470b-975b-cf36dee0f0c5",
+        "timestamp": 1796130725599
+      }
+    ],
+    "10.6 Write property test `prop_scoring_monotonic_advisories`": [
+      {
+        "executionId": "a75be11c-c2e6-4c99-89e8-d73d84e781be",
+        "chatSessionId": "sess_b2f02b40-ebc5-470b-975b-cf36dee0f0c5",
+        "timestamp": 1796130725684
+      },
+      {
+        "executionId": "a75be11c-c2e6-4c99-89e8-d73d84e781be",
+        "chatSessionId": "sess_b2f02b40-ebc5-470b-975b-cf36dee0f0c5",
+        "timestamp": 1796130752603
+      }
     ]
   }
 }

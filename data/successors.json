@@ -1,0 +1,24 @@
+{
+  "successors": {
+    "nose": {
+      "name": "pytest",
+      "source_url": "https://pypi.org/pypi/pytest/"
+    },
+    "pycrypto": {
+      "name": "pycryptodome",
+      "source_url": "https://pypi.org/pypi/pycryptodome/"
+    },
+    "distribute": {
+      "name": "setuptools",
+      "source_url": "https://pypi.org/pypi/setuptools/"
+    },
+    "tslint": {
+      "name": "eslint",
+      "source_url": "https://www.npmjs.com/package/eslint"
+    },
+    "request": {
+      "name": "got",
+      "source_url": "https://www.npmjs.com/package/got"
+    }
+  }
+}
