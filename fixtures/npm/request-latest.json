@@ -1,0 +1,8 @@
+{
+  "capturedAt": "2025-01-15T10:00:00Z",
+  "name": "request",
+  "version": "2.88.2",
+  "deprecated": "request has been deprecated, see https://github.com/request/request/issues/3142",
+  "repository": { "url": "git+https://github.com/request/request.git", "type": "git" },
+  "description": "Simplified HTTP request client."
+}

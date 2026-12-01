@@ -1,0 +1,14 @@
+{
+  "capturedAt": "2025-01-15T10:00:00Z",
+  "name": "chalk",
+  "dist-tags": { "latest": "5.3.0" },
+  "repository": { "url": "git+https://github.com/chalk/chalk.git", "type": "git" },
+  "versions": {
+    "5.3.0": {}
+  },
+  "time": {
+    "created": "2013-02-14T12:18:05.930Z",
+    "modified": "2023-06-14T10:20:16.618Z",
+    "5.3.0": "2023-06-14T10:20:16.618Z"
+  }
+}

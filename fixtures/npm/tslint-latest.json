@@ -1,0 +1,8 @@
+{
+  "capturedAt": "2025-01-15T10:00:00Z",
+  "name": "tslint",
+  "version": "6.1.3",
+  "deprecated": "TSLint has been deprecated in favor of ESLint. Please see https://github.com/palantir/tslint/blob/master/README.md",
+  "repository": { "url": "git+https://github.com/palantir/tslint.git", "type": "git" },
+  "description": "An extensible static analysis linter for the TypeScript language"
+}

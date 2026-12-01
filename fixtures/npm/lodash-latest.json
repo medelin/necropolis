@@ -1,0 +1,7 @@
+{
+  "capturedAt": "2025-01-15T10:00:00Z",
+  "name": "lodash",
+  "version": "4.17.21",
+  "repository": { "url": "git+https://github.com/lodash/lodash.git", "type": "git" },
+  "description": "Lodash modular utilities."
+}

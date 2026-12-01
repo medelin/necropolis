@@ -230,6 +230,32 @@
         "chatSessionId": "sess_59ca8ca4-edbb-4e4d-ab3c-1492b4bedbd4",
         "timestamp": 1796129004798
       }
+    ],
+    "8. npm client": [
+      {
+        "executionId": "07856852-071b-4984-9a8c-cedc4e8a859e",
+        "chatSessionId": "sess_9927172f-b370-49c8-904a-0a19d7054524",
+        "timestamp": 1796129272060
+      },
+      {
+        "executionId": "07856852-071b-4984-9a8c-cedc4e8a859e",
+        "chatSessionId": "sess_9927172f-b370-49c8-904a-0a19d7054524",
+        "timestamp": 1796129732422
+      }
+    ],
+    "8.1 Implement `packages/core/src/sources/npm.ts` exporting `fetchNpmData(name: string, pinnedVersion: string | undefined, deps: CoreDeps): Promise<RegistryData | null>`": [
+      {
+        "executionId": "07856852-071b-4984-9a8c-cedc4e8a859e",
+        "chatSessionId": "sess_9927172f-b370-49c8-904a-0a19d7054524",
+        "timestamp": 1796129732408
+      }
+    ],
+    "8.2 Write fixture-based acceptance tests for the npm client": [
+      {
+        "executionId": "07856852-071b-4984-9a8c-cedc4e8a859e",
+        "chatSessionId": "sess_9927172f-b370-49c8-904a-0a19d7054524",
+        "timestamp": 1796129734289
+      }
     ]
   }
 }

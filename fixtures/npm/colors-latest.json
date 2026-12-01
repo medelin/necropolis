@@ -1,0 +1,8 @@
+{
+  "capturedAt": "2025-01-15T10:00:00Z",
+  "name": "colors",
+  "version": "1.4.0",
+  "deprecated": "This package is no longer supported. Use chalk or picocolors instead. See https://github.com/Marak/colors.js/issues/310",
+  "repository": { "url": "git+https://github.com/Marak/colors.js.git", "type": "git" },
+  "description": "get colors in your node.js console"
+}

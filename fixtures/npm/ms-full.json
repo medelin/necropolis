@@ -1,0 +1,14 @@
+{
+  "capturedAt": "2025-01-15T10:00:00Z",
+  "name": "ms",
+  "dist-tags": { "latest": "2.1.3" },
+  "repository": { "url": "git+https://github.com/vercel/ms.git", "type": "git" },
+  "versions": {
+    "2.1.3": {}
+  },
+  "time": {
+    "created": "2013-12-03T21:09:47.394Z",
+    "modified": "2021-07-22T09:16:59.424Z",
+    "2.1.3": "2021-07-22T09:16:59.424Z"
+  }
+}

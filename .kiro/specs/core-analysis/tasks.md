@@ -121,15 +121,15 @@ Build the pure analysis engine in `packages/core` — a TypeScript ES-module pac
     - File: `packages/core/src/sources/pypi_client.fixture.test.ts`
     - _Requirements: 3.6_
 
-- [ ] 8. npm client
-  - [ ] 8.1 Implement `packages/core/src/sources/npm.ts` exporting `fetchNpmData(name: string, pinnedVersion: string | undefined, deps: CoreDeps): Promise<RegistryData | null>`
+- [x] 8. npm client
+  - [x] 8.1 Implement `packages/core/src/sources/npm.ts` exporting `fetchNpmData(name: string, pinnedVersion: string | undefined, deps: CoreDeps): Promise<RegistryData | null>`
     - Always fetch `GET https://registry.npmjs.org/<name>/latest` first
     - Fetch `GET https://registry.npmjs.org/<name>` lazily only when the package is neither deprecated nor 404, to obtain the `time` map for age-based scoring
     - Extract: latest version, publish date of latest version, `deprecated` message for latest, `deprecatedPinned` message for pinned version, `repositoryUrl`
     - On HTTP 404: return `null` with an evidence item; on network error or timeout: return `null` with an evidence item; do not propagate
     - _Requirements: 4.1–4.5_
 
-  - [ ]* 8.2 Write fixture-based acceptance tests for the npm client
+  - [x]* 8.2 Write fixture-based acceptance tests for the npm client
     - Test 10 fixture packages covering deprecated, healthy, and 404 cases
     - Assert extracted field values match fixture data for each case
     - File: `packages/core/src/sources/npm_client.fixture.test.ts`

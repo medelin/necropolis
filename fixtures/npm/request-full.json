@@ -1,0 +1,20 @@
+{
+  "capturedAt": "2025-01-15T10:00:00Z",
+  "name": "request",
+  "dist-tags": { "latest": "2.88.2" },
+  "repository": { "url": "git+https://github.com/request/request.git", "type": "git" },
+  "versions": {
+    "2.88.0": {
+      "deprecated": "request has been deprecated, see https://github.com/request/request/issues/3142"
+    },
+    "2.88.2": {
+      "deprecated": "request has been deprecated, see https://github.com/request/request/issues/3142"
+    }
+  },
+  "time": {
+    "created": "2011-03-14T18:44:15.281Z",
+    "modified": "2020-02-11T23:40:19.702Z",
+    "2.88.0": "2019-08-07T16:28:57.136Z",
+    "2.88.2": "2020-02-11T20:32:40.014Z"
+  }
+}

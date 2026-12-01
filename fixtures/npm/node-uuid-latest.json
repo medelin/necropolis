@@ -1,0 +1,8 @@
+{
+  "capturedAt": "2025-01-15T10:00:00Z",
+  "name": "node-uuid",
+  "version": "1.4.8",
+  "deprecated": "Use uuid module instead",
+  "repository": { "url": "git+https://github.com/broofa/node-uuid.git", "type": "git" },
+  "description": "Rigorous implementation of RFC4122 (v1 and v4) UUIDs."
+}

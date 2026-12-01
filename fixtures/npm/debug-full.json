@@ -1,0 +1,14 @@
+{
+  "capturedAt": "2025-01-15T10:00:00Z",
+  "name": "debug",
+  "dist-tags": { "latest": "4.4.0" },
+  "repository": { "url": "git+https://github.com/debug-js/debug.git", "type": "git" },
+  "versions": {
+    "4.4.0": {}
+  },
+  "time": {
+    "created": "2011-05-04T21:48:08.826Z",
+    "modified": "2024-12-24T18:12:41.061Z",
+    "4.4.0": "2024-12-24T18:12:41.061Z"
+  }
+}

@@ -1,0 +1,7 @@
+{
+  "capturedAt": "2025-01-15T10:00:00Z",
+  "name": "debug",
+  "version": "4.4.0",
+  "repository": { "url": "git+https://github.com/debug-js/debug.git", "type": "git" },
+  "description": "Lightweight debugging utility for Node.js and the browser"
+}

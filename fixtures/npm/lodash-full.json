@@ -1,0 +1,14 @@
+{
+  "capturedAt": "2025-01-15T10:00:00Z",
+  "name": "lodash",
+  "dist-tags": { "latest": "4.17.21" },
+  "repository": { "url": "git+https://github.com/lodash/lodash.git", "type": "git" },
+  "versions": {
+    "4.17.21": {}
+  },
+  "time": {
+    "created": "2012-02-14T13:18:48.851Z",
+    "modified": "2021-02-20T12:32:41.021Z",
+    "4.17.21": "2021-02-20T12:32:41.021Z"
+  }
+}
