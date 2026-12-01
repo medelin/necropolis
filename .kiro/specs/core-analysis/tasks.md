@@ -135,8 +135,8 @@ Build the pure analysis engine in `packages/core` — a TypeScript ES-module pac
     - File: `packages/core/src/sources/npm_client.fixture.test.ts`
     - _Requirements: 4.6_
 
-- [ ] 9. OSV.dev client
-  - [ ] 9.1 Implement `packages/core/src/sources/osv.ts` exporting `fetchOsvData(entries: Entry[], deps: CoreDeps): Promise<Map<string, string[]>>`
+- [x] 9. OSV.dev client
+  - [x] 9.1 Implement `packages/core/src/sources/osv.ts` exporting `fetchOsvData(entries: Entry[], deps: CoreDeps): Promise<Map<string, string[]>>`
     - Send a single `POST https://api.osv.dev/v1/querybatch` for all pinned packages; use ecosystem `PyPI` for PyPI entries and `npm` for npm entries
     - Skip unpinned packages and record an evidence item stating no pinned version was available
     - Map each batch response element to its package and collect advisory IDs
@@ -144,7 +144,7 @@ Build the pure analysis engine in `packages/core` — a TypeScript ES-module pac
     - On batch request failure: record `unknown` advisory status for all queried packages and emit an evidence item; do not propagate
     - _Requirements: 5.1–5.5_
 
-  - [ ]* 9.2 Write unit tests for the OSV client using fixture responses
+  - [x]* 9.2 Write unit tests for the OSV client using fixture responses
     - Assert that one batch request is issued for all pinned packages
     - Assert that unpinned packages are skipped and produce the correct evidence item
     - Assert that batch failure produces unknown advisory status without throwing

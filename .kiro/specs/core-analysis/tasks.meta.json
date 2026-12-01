@@ -256,6 +256,37 @@
         "chatSessionId": "sess_9927172f-b370-49c8-904a-0a19d7054524",
         "timestamp": 1796129734289
       }
+    ],
+    "9.1 Implement `packages/core/src/sources/osv.ts` exporting `fetchOsvData(entries: Entry[], deps: CoreDeps): Promise<Map<string, string[]>>`": [
+      {
+        "executionId": "bdddc708-143d-43e3-82a6-44218400d50a",
+        "chatSessionId": "sess_6b07821b-a9fc-4f3c-9c95-4968ede424b5",
+        "timestamp": 1796129819602
+      },
+      {
+        "executionId": "bdddc708-143d-43e3-82a6-44218400d50a",
+        "chatSessionId": "sess_6b07821b-a9fc-4f3c-9c95-4968ede424b5",
+        "timestamp": 1796129881694
+      }
+    ],
+    "9. OSV.dev client": [
+      {
+        "executionId": "bdddc708-143d-43e3-82a6-44218400d50a",
+        "chatSessionId": "sess_6b07821b-a9fc-4f3c-9c95-4968ede424b5",
+        "timestamp": 1796129881708
+      }
+    ],
+    "9.2 Write unit tests for the OSV client using fixture responses": [
+      {
+        "executionId": "bdddc708-143d-43e3-82a6-44218400d50a",
+        "chatSessionId": "sess_6b07821b-a9fc-4f3c-9c95-4968ede424b5",
+        "timestamp": 1796129884715
+      },
+      {
+        "executionId": "bdddc708-143d-43e3-82a6-44218400d50a",
+        "chatSessionId": "sess_6b07821b-a9fc-4f3c-9c95-4968ede424b5",
+        "timestamp": 1796129963668
+      }
     ]
   }
 }
