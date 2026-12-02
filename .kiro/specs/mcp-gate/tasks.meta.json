@@ -1,0 +1,84 @@
+{
+  "pbtResults": {
+    "2.3 Write property test for parsing exactness": {
+      "status": "passed",
+      "lastRunTimestamp": 1796214679580
+    }
+  },
+  "executionHistory": {
+    "2.1 Scaffold `packages/gate` and register it as a workspace": [
+      {
+        "executionId": "36260e0e-3407-456f-9281-2c1b862c7e53",
+        "chatSessionId": "sess_3d4cf795-6a86-4b02-8960-42e3392e5d3c",
+        "timestamp": 1796214263154
+      },
+      {
+        "executionId": "36260e0e-3407-456f-9281-2c1b862c7e53",
+        "chatSessionId": "sess_3d4cf795-6a86-4b02-8960-42e3392e5d3c",
+        "timestamp": 1796214374242
+      }
+    ],
+    "3.1 Add `packages/core/src/check-package.ts` exporting `checkPackage(ecosystem, name, version, deps): Promise<CheckPackageResult>` and `CheckPackageResult`": [
+      {
+        "executionId": "36260e0e-3407-456f-9281-2c1b862c7e53",
+        "chatSessionId": "sess_3d4cf795-6a86-4b02-8960-42e3392e5d3c",
+        "timestamp": 1796214263194
+      },
+      {
+        "executionId": "36260e0e-3407-456f-9281-2c1b862c7e53",
+        "chatSessionId": "sess_3d4cf795-6a86-4b02-8960-42e3392e5d3c",
+        "timestamp": 1796214374921
+      }
+    ],
+    "3.2 Add the `undici` fixtures": [
+      {
+        "executionId": "36260e0e-3407-456f-9281-2c1b862c7e53",
+        "chatSessionId": "sess_3d4cf795-6a86-4b02-8960-42e3392e5d3c",
+        "timestamp": 1796214382940
+      },
+      {
+        "executionId": "36260e0e-3407-456f-9281-2c1b862c7e53",
+        "chatSessionId": "sess_3d4cf795-6a86-4b02-8960-42e3392e5d3c",
+        "timestamp": 1796214447874
+      }
+    ],
+    "3. Core `checkPackage` export and `undici` fixtures": [
+      {
+        "executionId": "36260e0e-3407-456f-9281-2c1b862c7e53",
+        "chatSessionId": "sess_3d4cf795-6a86-4b02-8960-42e3392e5d3c",
+        "timestamp": 1796214447890
+      }
+    ],
+    "2.2 Implement `packages/gate/src/parse-command.ts` exporting `parseCommandLine(commandLine: string): ParsedCommand` plus `InstallRequest`, `ParseNote`, `ParsedCommand` types": [
+      {
+        "executionId": "36260e0e-3407-456f-9281-2c1b862c7e53",
+        "chatSessionId": "sess_3d4cf795-6a86-4b02-8960-42e3392e5d3c",
+        "timestamp": 1796214451009
+      },
+      {
+        "executionId": "36260e0e-3407-456f-9281-2c1b862c7e53",
+        "chatSessionId": "sess_3d4cf795-6a86-4b02-8960-42e3392e5d3c",
+        "timestamp": 1796214623762
+      }
+    ],
+    "2.3 Write property test for parsing exactness": [
+      {
+        "executionId": "36260e0e-3407-456f-9281-2c1b862c7e53",
+        "chatSessionId": "sess_3d4cf795-6a86-4b02-8960-42e3392e5d3c",
+        "timestamp": 1796214625679
+      },
+      {
+        "executionId": "36260e0e-3407-456f-9281-2c1b862c7e53",
+        "chatSessionId": "sess_3d4cf795-6a86-4b02-8960-42e3392e5d3c",
+        "timestamp": 1796214738603
+      }
+    ],
+    "2. Command-line parser and gate package scaffold": [
+      {
+        "executionId": "36260e0e-3407-456f-9281-2c1b862c7e53",
+        "chatSessionId": "sess_3d4cf795-6a86-4b02-8960-42e3392e5d3c",
+        "timestamp": 1796214738624
+      }
+    ]
+  }
+}

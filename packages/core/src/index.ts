@@ -12,6 +12,10 @@
 export { audit } from './audit.js';
 export type { AuditResult, AuditSummary, ManifestKind } from './audit.js';
 
+// --- Single-package check ----------------------------------------------------
+export { checkPackage } from './check-package.js';
+export type { CheckPackageResult } from './check-package.js';
+
 // --- Host helpers (browser and Node hosts) -----------------------------------
 export { safeRegistryUrl } from './sources/safe-url.js';
 export { makeFixtureFetch, FixtureNotFoundError } from './sources/fixture-fetch.js';

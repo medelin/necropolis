@@ -123,6 +123,8 @@ const NPM_TARGETS: Array<{ name: string; pinned?: string }> = [
   { name: "minimist", pinned: "1.2.8" },
   { name: "core-js", pinned: "3.35.0" },
   { name: "postcss" },
+  // Alive package used by the install-gate tests (mcp-gate task 3.2).
+  { name: "undici" },
 ];
 
 /**

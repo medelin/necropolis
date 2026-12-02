@@ -1,0 +1,22 @@
+{
+  "name": "@necropolis/gate",
+  "version": "0.0.1",
+  "private": true,
+  "type": "module",
+  "bin": {
+    "gate": "./bin/gate.js"
+  },
+  "scripts": {
+    "test": "vitest run",
+    "test:watch": "vitest"
+  },
+  "dependencies": {
+    "@necropolis/core": "*"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.11",
+    "fast-check": "3.22.0",
+    "typescript": "^5.8.3",
+    "vitest": "2.1.9"
+  }
+}

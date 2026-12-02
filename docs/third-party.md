@@ -5,8 +5,8 @@ All dependencies are installed locally (npm workspaces) and are MIT, ISC, BSD or
 | Package | Used by | Purpose | Licence |
 | --- | --- | --- | --- |
 | vite | packages/web | Dev server and production build | MIT |
-| vitest (2.1.9) | core, web | Test runner | MIT |
+| vitest (2.1.9) | core, gate, web | Test runner | MIT |
 | jsdom | packages/web | DOM environment for tests | MIT |
-| fast-check (3.22.0) | core, web | Property-based tests | MIT |
-| typescript | core, web | Type checking | Apache-2.0 |
-| @types/node | packages/core | Node type declarations for tests | MIT |
+| fast-check (3.22.0) | core, gate, web | Property-based tests | MIT |
+| typescript | core, gate, web | Type checking | Apache-2.0 |
+| @types/node | packages/core, packages/gate | Node type declarations for tests | MIT |

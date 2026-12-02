@@ -17,8 +17,8 @@ The hook contract was verified by an external probe on 2 December 2026 (task 1, 
   - NOT verified: behaviour in the Kiro IDE (A5), and the `Stop` trigger and `agent`-type hooks (A6). No fallback agent hook is created now.
   - _Requirements: 8.1, 8.2, 8.3, 8.4, 8.11, 8.12_
 
-- [ ] 2. Command-line parser and gate package scaffold
-  - [ ] 2.1 Scaffold `packages/gate` and register it as a workspace
+- [x] 2. Command-line parser and gate package scaffold
+  - [x] 2.1 Scaffold `packages/gate` and register it as a workspace
     - Create `packages/gate/package.json` (name `@necropolis/gate`, `"type": "module"`, dependency `"@necropolis/core": "*"`, `bin: { "gate": "./bin/gate.js" }`, devDependencies `vitest` and `fast-check`), `tsconfig.json` (same strict NodeNext settings as `packages/core`), and `vitest.config.ts`
     - Create `packages/gate/bin/gate.js`: a plain-JS shim with a shebang that runs `import "../src/cli.ts"`
     - Create a placeholder `packages/gate/src/cli.ts` that exits 0, so the shim runs
@@ -27,14 +27,14 @@ The hook contract was verified by an external probe on 2 December 2026 (task 1, 
     - Run `npm install` locally only
     - _Requirements: 11.1, 11.2, 11.3, 11.4_
 
-  - [ ] 2.2 Implement `packages/gate/src/parse-command.ts` exporting `parseCommandLine(commandLine: string): ParsedCommand` plus `InstallRequest`, `ParseNote`, `ParsedCommand` types
+  - [x] 2.2 Implement `packages/gate/src/parse-command.ts` exporting `parseCommandLine(commandLine: string): ParsedCommand` plus `InstallRequest`, `ParseNote`, `ParsedCommand` types
     - Follow the design's tokenizer and grammar: segment splitting on `&&`, `||`, `;`, `|`, newline outside quotes; quote removal; `sudo` and `NAME=value` prefixes consumed
     - Recognise `pip install`, `uv add`, `npm install`, `npm i`, `pnpm add`, `yarn add`. Apply the pypi and npm package-argument rules, the skipped-argument table with its Note texts, the `-r`/`--requirement` Note, and the unresolved `$(`, backtick and `$` rule.
     - Pure string-to-data code with no `node:*` import and no execution of any input
     - Unit tests in `parse-command.test.ts`: one example per grammar shape, per skip category, per Note text, plus `sudo` and env-prefix input, the empty `npm install` case and a bare `npx pkg` case
     - _Requirements: 1.1, 1.2, 1.3, 1.4, 1.5, 1.6, 1.7, 1.8, 1.9, 1.10, 1.11, 1.12, 1.13, 1.14_
 
-  - [ ] 2.3 Write property test for parsing exactness
+  - [x] 2.3 Write property test for parsing exactness
     - **Property 1: Command-line parsing is exact (completeness and soundness)**
     - Generate lists of valid pip, uv, npm, pnpm and yarn install invocations with random valid packages, optional versions, flags and extra segments joined by `&&`, `||`, `;`, `|` or newline. Render them to text, parse, and assert the returned packages equal exactly the generated ones, in order.
     - Tag comment: `// Feature: mcp-gate, Property 1: Command-line parsing is exact (completeness and soundness)`
@@ -61,8 +61,8 @@ The hook contract was verified by an external probe on 2 December 2026 (task 1, 
     - File: `packages/gate/src/parse-command.pure.property.test.ts`
     - **Validates: Requirements 1.13**
 
-- [ ] 3. Core `checkPackage` export and `undici` fixtures
-  - [ ] 3.1 Add `packages/core/src/check-package.ts` exporting `checkPackage(ecosystem, name, version, deps): Promise<CheckPackageResult>` and `CheckPackageResult`
+- [x] 3. Core `checkPackage` export and `undici` fixtures
+  - [x] 3.1 Add `packages/core/src/check-package.ts` exporting `checkPackage(ecosystem, name, version, deps): Promise<CheckPackageResult>` and `CheckPackageResult`
     - Extract the per-package registry lookup that `audit.ts` already performs into a shared internal helper, so `audit()` and `checkPackage()` run one code path. Do not change any scoring rule, threshold or state.
     - Run a single-item OSV lookup only when a version is given. Apply the existing limited fetch, `safeRegistryUrl` handling and fixture-mode adapter.
     - A `FixtureNotFoundError` or any registry failure yields state `unknown` with an evidence item whose fact names the failed URL
@@ -70,7 +70,7 @@ The hook contract was verified by an external probe on 2 December 2026 (task 1, 
     - Tests in `check-package.test.ts` using existing fixtures: `nose` and `pycrypto` → `wreck`, `request` → `wreck`, an alive package, an unknown package, a missing fixture → `unknown`. The existing `audit` tests must still pass unchanged.
     - _Requirements: 3.1, 3.7, 6.6, 10.4_
 
-  - [ ] 3.2 Add the `undici` fixtures
+  - [x] 3.2 Add the `undici` fixtures
     - Add `undici` to `NPM_TARGETS` in `scripts/capture-fixtures.ts` and run it once, with network access, for that package only, producing `fixtures/npm/undici-latest.json` and `fixtures/npm/undici-full.json` with the same `capturedAt` envelope as the other npm fixtures
     - Add a test in `packages/core/src/check-package.test.ts` (fixture mode, clock set to the fixture `capturedAt`) asserting `undici` is `alive` and not contaminated
     - If network access is unavailable, stop and report it. Do not hand-write fixture content.

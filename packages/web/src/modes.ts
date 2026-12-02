@@ -8,7 +8,7 @@ import successorsData from '../../../data/successors.json';
  * Capture_Date of the bundled fixtures: the newest `capturedAt` among the files
  * in `fixtures/`. Sample mode computes package age relative to this instant.
  */
-export const SAMPLE_CAPTURED_AT = '2026-12-02T10:59:00.560Z';
+export const SAMPLE_CAPTURED_AT = '2026-12-02T12:26:58.495Z';
 
 // Lazy, bundled at build time. Keys look like '../../../fixtures/pypi/flask.json'.
 const fixtureModules = import.meta.glob('../../../fixtures/**/*.json', {
