@@ -94,7 +94,8 @@ export function mountApp(root: HTMLElement, options: AppOptions = {}): AppHandle
     let result: AuditResult;
     try {
       result = await getSample();
-    } catch {
+    } catch (err) {
+      console.error('Necropolis: the sample could not be read.', err);
       captureDate.textContent = 'The sample could not be read.';
       return;
     }
@@ -107,7 +108,8 @@ export function mountApp(root: HTMLElement, options: AppOptions = {}): AppHandle
     let input;
     try {
       input = await readManifestInput(fileInput, textArea);
-    } catch {
+    } catch (err) {
+      console.error('Necropolis: the selected file could not be read.', err);
       inputMessage.textContent = 'The selected file could not be read.';
       return;
     }
@@ -127,7 +129,8 @@ export function mountApp(root: HTMLElement, options: AppOptions = {}): AppHandle
         notice.textContent =
           'No registry answered, so every package shows no signal. Check your connection, or try the ghost fleet sample.';
       }
-    } catch {
+    } catch (err) {
+      console.error('Necropolis: the scan could not be completed.', err);
       inputMessage.textContent = 'The scan could not be completed.';
     } finally {
       scanStatus.textContent = '';

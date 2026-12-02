@@ -150,6 +150,72 @@ describe('build output', () => {
   });
 });
 
+/**
+ * Problems with dynamic `import(...)` calls in emitted JavaScript. The only
+ * acceptable form is a string literal naming a chunk the build emitted
+ * (relative, e.g. `import("./flask-Ab12.js")`). A `data:` URL, an absolute
+ * URL or a computed specifier fails in a browser or defeats the bundle.
+ */
+export function dynamicImportProblems(code: string, fileDir: string, emitted: Set<string>): string[] {
+  const problems: string[] = [];
+  let quote = '';
+  for (let i = 0; i < code.length; i++) {
+    const c = code[i];
+    if (quote) {
+      if (c === '\\') i++;
+      else if (c === quote) quote = '';
+      continue;
+    }
+    if (c === '"' || c === "'" || c === '`') {
+      quote = c;
+      continue;
+    }
+    // Only code outside string literals counts: fixture JSON chunks contain the text "import(".
+    if (c !== 'i' || !code.startsWith('import', i) || /[.\w$]/.test(code[i - 1] ?? '')) continue;
+    const m = /^import\s*\(\s*/.exec(code.slice(i, i + 40));
+    if (!m) continue;
+    const rest = code.slice(i + m[0].length, i + m[0].length + 200);
+    const lit = /^(["'`])([^"'`]*)\1/.exec(rest);
+    if (!lit) {
+      problems.push(`non-literal specifier: import(${rest.slice(0, 60)}`);
+    } else if (!/^\.\.?\//.test(lit[2])) {
+      problems.push(`not a relative chunk: import("${lit[2].slice(0, 60)}")`);
+    } else if (!emitted.has(join(fileDir, lit[2]))) {
+      problems.push(`not an emitted chunk: import("${lit[2]}")`);
+    }
+    i += m[0].length - 1;
+  }
+  return problems;
+}
+
+describe('dynamic imports in the built bundle', () => {
+  // Regression: Vite rewrote `import(new URL('./audit-schema.json', import.meta.url).href)`
+  // into `import("data:application/json;base64,...")`, which browsers refuse to load.
+  it('contains no import() of a data: URL or of anything but its own emitted chunks', () => {
+    const emitted = new Set(outFiles);
+    const problems: string[] = [];
+    for (const f of outFiles.filter((p) => extname(p) === '.js')) {
+      const code = readFileSync(f, 'utf8');
+      for (const p of dynamicImportProblems(code, join(f, '..'), emitted)) {
+        problems.push(`${relative(outDir, f)}: ${p}`);
+      }
+    }
+    expect(problems).toEqual([]);
+  });
+
+  it('the checker rejects the data: URL form and accepts an emitted chunk', () => {
+    const emitted = new Set([join('/out', 'a-1.js')]);
+    expect(
+      dynamicImportProblems('import("data:application/json;base64,e30=",{with:{type:"json"}})', '/out', emitted),
+    ).toHaveLength(1);
+    expect(dynamicImportProblems('import(url.href)', '/out', emitted)).toHaveLength(1);
+    expect(dynamicImportProblems('import("https://x.test/a.js")', '/out', emitted)).toHaveLength(1);
+    expect(dynamicImportProblems('import("./missing.js")', '/out', emitted)).toHaveLength(1);
+    expect(dynamicImportProblems('import("./a-1.js")', '/out', emitted)).toEqual([]);
+    expect(dynamicImportProblems('const t="see import(x) in docs";', '/out', emitted)).toEqual([]);
+  });
+});
+
 describe('sources', () => {
   it('packages/web/src references no AI service host', () => {
     const files = walk(srcDir).filter(

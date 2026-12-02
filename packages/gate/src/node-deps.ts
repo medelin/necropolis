@@ -2,11 +2,13 @@
 // Node CoreDeps factory. Fixture mode and Node fetch/clock only; the live file cache arrives in task 7.
 //
 // Fixture location: in fixture mode the Core serves responses through its own
-// fixture adapter, which resolves `fixtures/` and `data/` from the Core module's
-// own URL (import.meta.url), never from process.cwd(). The gate can therefore be
-// started from any working directory.
+// fixture adapter, fed by the node:fs loader below. The loader resolves
+// `fixtures/` from this module's own URL (import.meta.url), never from
+// process.cwd(), so the gate can be started from any working directory.
+// Core has no default file loader (it must also run in a browser bundle).
 
-import type { Cache, Clock, CoreDeps } from '@necropolis/core';
+import { readFile } from 'node:fs/promises';
+import type { Cache, Clock, CoreDeps, FixtureLoader } from '@necropolis/core';
 
 export interface NodeDepsOptions {
   env?: Record<string, string | undefined>;
@@ -22,6 +24,13 @@ export function makeNoopCache(): Cache {
   };
 }
 
+// packages/gate/src → repo root is three levels up.
+const REPO_ROOT = new URL('../../../', import.meta.url);
+
+/** Reads a recorded fixture (repo-root-relative path) with node:fs. */
+export const nodeFixtureLoader: FixtureLoader = async (fixturePath) =>
+  JSON.parse(await readFile(new URL(fixturePath, REPO_ROOT), 'utf8')) as unknown;
+
 export function isFixtureMode(env: Record<string, string | undefined>): boolean {
   return env['NECROPOLIS_FIXTURES'] === '1';
 }
@@ -33,6 +42,9 @@ export function makeNodeDeps(options?: NodeDepsOptions): CoreDeps {
     clock: options?.clock ?? { now: () => Date.now() },
     cache: makeNoopCache(),
   };
-  if (isFixtureMode(env)) deps.fixtureMode = true;
+  if (isFixtureMode(env)) {
+    deps.fixtureMode = true;
+    deps.fixtureLoader = nodeFixtureLoader;
+  }
   return deps;
 }

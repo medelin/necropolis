@@ -6,15 +6,19 @@
  * properties, additionalProperties, items, enum, minimum, $ref, and
  * the `uri` / `date-time` formats).
  *
- * The schema is loaded with a dynamic JSON import — the same pattern
- * `successors/lookup.ts` and `sources/fixture-fetch.ts` use — so the
- * module stays environment-neutral (Node, browser, bundlers).
+ * The schema is loaded with a static JSON import and an import attribute.
+ * A static import is resolved at build time by Vite (bundled into the
+ * chunk), natively by Node (including type-stripped `.ts`) and by vitest.
+ * A runtime `import(new URL(…, import.meta.url))` is not safe: Vite rewrites
+ * the URL to a `data:` URL, which browsers refuse to import.
  *
  * A validation failure is a programming-error tripwire (Req 8.5):
  * `audit()` calls this on every result before it resolves, and any
  * non-conforming result throws a descriptive Error naming the exact
  * offending paths.
  */
+
+import auditSchema from './audit-schema.json' with { type: 'json' };
 
 interface SchemaNode {
   $ref?: string;
@@ -33,17 +37,9 @@ interface SchemaDocument {
   [k: string]: unknown;
 }
 
-let schemaCache: SchemaDocument | null = null;
-
-/** Load (and cache) the audit-result JSON schema. */
-async function loadAuditSchema(): Promise<SchemaDocument> {
-  if (schemaCache) return schemaCache;
-  const url = new URL('./audit-schema.json', import.meta.url);
-  const mod = (await import(url.href, { with: { type: 'json' } })) as {
-    default: unknown;
-  };
-  schemaCache = mod.default as SchemaDocument;
-  return schemaCache;
+/** The audit-result JSON schema, bundled at build time. */
+function loadAuditSchema(): SchemaDocument {
+  return auditSchema as SchemaDocument;
 }
 
 function typeOf(value: unknown): string {
@@ -149,10 +145,10 @@ function validate(
  * Validate an `AuditResult` against the JSON schema. Throws a descriptive
  * `Error` listing every non-conformance (paths use JSON-pointer notation
  * rooted at the result object) when the value does not conform; returns
- * silently otherwise. Async because the schema is imported as JSON.
+ * silently otherwise. Stays async for API compatibility.
  */
 export async function validateAuditResult(result: unknown): Promise<void> {
-  const doc = await loadAuditSchema();
+  const doc = loadAuditSchema();
   const errors: string[] = [];
   validate(result, doc as SchemaNode, doc, '', errors);
   if (errors.length > 0) {

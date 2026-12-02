@@ -20,12 +20,10 @@ export class FixtureNotFoundError extends Error {
  * A loader function that reads a fixture file by its repo-root-relative path
  * (e.g. "fixtures/pypi/requests.json") and returns its parsed JSON content.
  *
- * The default implementation uses dynamic `import()` with
- * `{ with: { type: 'json' } }`, which works in Node ≥ 20.10 and in browser
- * bundlers (Vite handles the path at build time when not @vite-ignore'd).
- *
- * Tests that run in Node can supply a custom loader built on `node:fs` to
- * resolve paths relative to the repo root without relying on import resolution.
+ * Core has no default loader: reading files is host-specific. Node hosts
+ * (gate, tests) supply one built on `node:fs`; the web package supplies one
+ * built on `import.meta.glob`. A runtime `import()` of a computed URL is
+ * deliberately not used, because it cannot work in a browser bundle.
  */
 export type FixtureLoader = (fixturePath: string) => Promise<unknown>;
 
@@ -132,33 +130,6 @@ async function urlToFixturePath(
 }
 
 /**
- * Build the default loader that uses dynamic `import()` with the
- * `{ with: { type: 'json' } }` import attribute.
- *
- * The fixture path (e.g. "fixtures/pypi/requests.json") is resolved relative
- * to this module's location using `import.meta.url`, which works in both
- * Node and browser bundlers.  For Vite the `@vite-ignore` comment suppresses
- * the "dynamic import with variable path" warning.
- */
-function makeDefaultLoader(): FixtureLoader {
-  // Repo root is four levels up from packages/core/src/sources/
-  // (sources → src → core → packages → repo-root)
-  const repoRoot = new URL("../../../../", import.meta.url).href;
-
-  return async (fixturePath: string) => {
-    const absoluteUrl = new URL(fixturePath, repoRoot).href;
-    // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment
-    const mod = await import(
-      /* @vite-ignore */
-      absoluteUrl,
-      { with: { type: "json" } }
-    );
-    // eslint-disable-next-line @typescript-eslint/no-unsafe-member-access
-    return (mod as { default: unknown }).default;
-  };
-}
-
-/**
  * Create a `FetchFn` that serves responses from recorded fixture files instead
  * of issuing real network requests.  The optional `loader` parameter lets tests
  * inject a custom file reader (e.g. one built on `node:fs`) without changing
@@ -171,8 +142,8 @@ function makeDefaultLoader(): FixtureLoader {
  * Any URL with no corresponding fixture file throws `FixtureNotFoundError`
  * whose message includes the requested URL (Req 9.4).
  */
-export function makeFixtureFetch(loader?: FixtureLoader): FetchFn {
-  const resolve = loader ?? makeDefaultLoader();
+export function makeFixtureFetch(loader: FixtureLoader): FetchFn {
+  const resolve = loader;
 
   return async (url: string, init?: RequestInit): Promise<Response> => {
     // urlToFixturePath throws FixtureNotFoundError for unrecognised URLs.

@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
+import type { FixtureLoader } from './fixture-fetch.js';
+
 /** Injected fetch — same signature as the WHATWG Fetch API. */
 export type FetchFn = (url: string, init?: RequestInit) => Promise<Response>;
 
@@ -20,6 +22,8 @@ export interface CoreDeps {
   clock: Clock;
   cache: Cache;
   fixtureMode?: boolean; // override fetch with fixture adapter
+  /** Reads a fixture by repo-root-relative path; required when `fixtureMode` is true. Supplied by Node hosts. */
+  fixtureLoader?: FixtureLoader;
   /** Parsed `data/successors.json`, injected by hosts that cannot import it (browser). */
   successors?: unknown;
 }

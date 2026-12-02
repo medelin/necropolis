@@ -2,6 +2,7 @@
 
 import type { Successor } from '../scoring/scorer.js';
 import { safeRegistryUrl } from '../sources/safe-url.js';
+import bundledSuccessors from '../../../../data/successors.json' with { type: 'json' };
 
 /**
  * Successor suggestions, keyed by the package they succeed.
@@ -25,10 +26,9 @@ import { safeRegistryUrl } from '../sources/safe-url.js';
  * trusted.
  *
  * The core package stays pure: `successorsFromJson` works on injected
- * data alone. `loadSuccessors` only reads the file in host contexts
- * that can (Node under Vitest, via dynamic import from the module's
- * location four directories up to the repository root); in the browser
- * the host injects the parsed JSON as `source`.
+ * data alone. `loadSuccessors()` without a source falls back to the
+ * bundled `data/successors.json`, a static JSON import that works unchanged
+ * in a Vite bundle, in Node (also type-stripped `.ts`) and in vitest.
  */
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -70,26 +70,16 @@ let cached: Map<string, Successor> | null = null;
  * Load the successors map.
  *
  * - `source` given (browser host, tests): use that parsed JSON directly.
- * - no `source` (Node hosts): dynamically import the repository-root
- *   `data/successors.json`. The result is cached; every call returns a
- *   fresh copy so callers cannot corrupt the cache.
- * - anything goes wrong (no file, bundler cannot resolve, bad shape):
- *   return an empty map, never throw.
+ * - no `source`: use the repository-root `data/successors.json`, which is a
+ *   static JSON import (bundled by Vite, native in Node and vitest). The
+ *   result is cached; every call returns a fresh copy so callers cannot
+ *   corrupt the cache.
+ * - bad shape: return an empty map, never throw.
  */
 export async function loadSuccessors(
   source?: unknown,
 ): Promise<Map<string, Successor>> {
   if (source !== undefined) return successorsFromJson(source);
-  if (cached === null) {
-    try {
-      const url = new URL('../../../../data/successors.json', import.meta.url);
-      const mod = (await import(url.href, { with: { type: 'json' } })) as {
-        default?: unknown;
-      };
-      cached = successorsFromJson(mod.default);
-    } catch {
-      cached = new Map();
-    }
-  }
+  cached ??= successorsFromJson(bundledSuccessors);
   return new Map(cached);
 }

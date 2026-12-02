@@ -128,6 +128,17 @@ Conventions for every task:
 - [x] 4. Checkpoint - Ensure all tests pass
   - Run `npm test` and `npm run build`. Ensure all tests pass, ask the user if questions arise.
 
+  - [x] 4.1 Bugfix: schema loading in the built bundle
+    - Found by running the built page in a real browser: "Try the ghost fleet sample" showed "The sample could not be read." because `validate.ts` ran `import(new URL('./audit-schema.json', import.meta.url).href, { with: { type: 'json' } })`, which Vite rewrote to an inlined `data:application/json` URL that browsers refuse to import. Node and vitest accept it, so no test caught it
+    - `packages/core/src/validate.ts`: replace the runtime import with a static `import auditSchema from './audit-schema.json' with { type: 'json' }`
+    - `packages/core/src/successors/lookup.ts`: same fix for `data/successors.json` (static import; `loadSuccessors()` without a source uses it)
+    - `packages/core/src/sources/fixture-fetch.ts`: remove the default loader (a runtime `import()` of a computed file URL). `makeFixtureFetch(loader)` now requires a loader. Add optional `fixtureLoader` to `CoreDeps`; `makeClientDeps` throws if `fixtureMode` is set without it. `packages/gate/src/node-deps.ts` supplies a `node:fs` loader in fixture mode
+    - Add `resolveJsonModule` to the `core` and `gate` tsconfigs
+    - `packages/web/src/app.ts`: `console.error` the caught error in the three catch blocks, keeping the user-facing messages
+    - `packages/web/src/build.test.ts`: build with Vite to a temporary directory and fail if the output JavaScript has an `import(` of a `data:` URL or of anything other than a chunk the build emitted (string literals in fixture data are ignored); a second test checks the checker itself
+    - Chosen approach: static JSON import with an import attribute. It works in the Vite build (bundled), in vitest and in plain `node` on `.ts` (the gate); a schema in a `.ts` module was not needed
+    - _Requirements: 1.2, 2.1, 16.3_
+
 - [x] 5. Scene layout and a first scene (labelled placeholders)
   - [x] 5.1 Implement `src/scene/layout.ts`
     - Export `objectOrder`, `checksum`, `BandModel`, `SceneObject` and `layout(result, variant)` with variant `'wide'` (ViewBox 1600 by 900) and `'narrow'` (390 units wide, stacked labelled grids, height derived from the object counts)

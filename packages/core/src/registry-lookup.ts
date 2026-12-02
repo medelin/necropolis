@@ -42,9 +42,13 @@ export function registryUrl(entry: Entry): string {
 export function makeClientDeps(deps: CoreDeps): CoreDeps {
   const timedFetch: FetchFn = (url, init) =>
     deps.fetch(url, { ...init, signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS) });
-  const baseFetch: FetchFn = deps.fixtureMode
-    ? makeFixtureFetch()
-    : timedFetch;
+  if (deps.fixtureMode && !deps.fixtureLoader) {
+    throw new Error('fixtureMode requires deps.fixtureLoader (core has no default file loader)');
+  }
+  const baseFetch: FetchFn =
+    deps.fixtureMode && deps.fixtureLoader
+      ? makeFixtureFetch(deps.fixtureLoader)
+      : timedFetch;
   return { ...deps, fetch: makeLimitedFetch(baseFetch) };
 }
 
