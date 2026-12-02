@@ -4,6 +4,8 @@
 
 The orbit-scene feature is the static web page of Necropolis: one Vite + TypeScript workspace package `packages/web`, plain DOM and SVG, no UI framework, CSS animations only. It loads the pure engine from spec `core-analysis` (`@necropolis/core`) in the browser and turns its `AuditResult` into the orbital necropolis: an SVG scene with three bands plus a "No signal" row, an equivalent table view ("Manifest"), a "Ship's log" evidence dialog, and a Markdown report export. The page runs in two modes — sample mode (bundled fixtures, works offline, shows the capture date) and live mode (user manifest, public registries, max 6 concurrent requests, 150-package limit, one registry failing never breaks the rest) — and is deployable to GitHub Pages as a fully static build with a relative base path.
 
+An optional Sound toggle plays a looped theme track only when the owner places a file at the git-ignored path `packages/web/public/audio/theme.mp3` (Requirement 19). The Pages demo ships without it.
+
 The visual contract is `.kiro/steering/design-system.md`: colours, typography, layout, placement, object shapes, motion, accessibility and copy are taken from that file verbatim. The wording rules of `product.md` (evidence, not verdicts) apply to every string on the page.
 
 ## Design Decisions
@@ -18,7 +20,7 @@ The visual contract is `.kiro/steering/design-system.md`: colours, typography, l
 | D6 | Table "Manifest" renders from the same `AuditResult` | Sorting is optional and client-side only; the default order is weight-then-alphabetical, same as the scene, so both views show identical content. |
 | D7 | Evidence panel is a native `<dialog>`-style region with focus trap | Keyboard operable, Esc closes, returns focus to the invoking object. |
 | D8 | Motion off switch combines `prefers-reduced-motion` and a Motion toggle | design-system.md contract; CSS custom property `--motion` gates all animations; when off, final state is shown immediately. |
-| D9 | No sound | Explicit deviation from design-system.md (sound toggle) — out of scope for this deadline cut. The toggle is simply not rendered. |
+| D9 | Optional Sound toggle for one git-ignored theme file (Requirement 19) | The file `packages/web/public/audio/theme.mp3` is not committed because its licence is not settled. A build-time flag, computed in `vite.config.ts` from the file's existence, decides whether the toggle exists. No probe request, no audio element before the first press, off by default. The Pages demo ships without audio. See "Sound toggle". |
 | D10 | Export = clipboard copy of the engine's `renderMarkdown` result | No share links, no JSON export (out of scope). |
 | D11 | Vite `base: './'` and a GitHub Actions workflow | Project page under a sub-path; relative base keeps assets working. |
 | **D12** | **A: the scene is SVG** | SVG (not canvas/WebGL): DOM accessibility (objects are buttons), CSS animations, declarative hit areas, `tech.md` forbids canvas/WebGL. **D12 = A.** |
@@ -29,9 +31,9 @@ The visual contract is `.kiro/steering/design-system.md`: colours, typography, l
 
 `structure.md` and the `fileMatchPattern` of `design-system.md` still describe the web app as `web/`. Because the app now lives in `packages/web`, the steering files must be aligned as the **first task** of this spec, before any web code is written:
 
-1. **`structure.md`**: replace the `web/` line with `packages/web/  index.html, src/, styles/, assets/ (fonts/, audio/, img/, ASSETS.md)` and update the import-rules sentence to name `packages/web` alongside `mcp` and `gate` as dependents of `core`.
+1. **`structure.md`**: replace the `web/` line with `packages/web/  index.html, src/, styles/, assets/ (fonts/, img/, ASSETS.md), public/ (audio/, git-ignored)` and update the import-rules sentence to name `packages/web` alongside `mcp` and `gate` as dependents of `core`.
 2. **`.kiro/steering/design-system.md`**: change the front matter to `fileMatchPattern: "packages/web/**"` so the design system loads for all files under the new location. No content changes — the visual contract stays as written.
-3. **`.gitignore` check**: ensure `packages/web/dist` (build output) is ignored while `.kiro/` is never ignored (repository rule).
+3. **`.gitignore` check**: ensure `packages/web/dist` (build output) and `packages/web/public/audio/` (the theme track, Requirement 19.17) are ignored while `.kiro/` is never ignored (repository rule).
 
 Everything below assumes `packages/web` and treats design-system.md as the binding visual contract.
 
@@ -39,7 +41,6 @@ Everything below assumes `packages/web` and treats design-system.md as the bindi
 
 | Deviation | Reason |
 |---|---|
-| Sound toggle from design-system.md is not implemented | Out of scope for this deadline cut (user decision). Copy, localStorage state and audio loading described in design-system.md are omitted. |
 | Table sorting is optional, not a must | User decision; the table is complete and equivalent without sorting. |
 
 ## Architecture
@@ -111,9 +112,10 @@ sequenceDiagram
 packages/web/
 ├── package.json            # workspace member, deps: @necropolis/core, vite, vitest, fast-check
 ├── tsconfig.json           # strict, ES2022, DOM lib
-├── vite.config.ts          # base: './', build to dist/
+├── vite.config.ts          # base: './', build to dist/, define __NECROPOLIS_AUDIO__ (Audio_Flag)
 ├── index.html
-├── public/                 # nothing (fonts and fixtures are imported, not copied)
+├── public/
+│   └── audio/              # git-ignored; optional theme.mp3 (fonts and fixtures are imported, not copied)
 └── src/
     ├── app.ts              # wiring: header, mode switch, scan, view toggle
     ├── modes.ts            # sample vs live CoreDeps construction
@@ -131,6 +133,8 @@ packages/web/
     ├── dom.ts              # el/svgEl/text helpers + safeLink (only place anchors and registry text are built)
     ├── a11y.ts             # focus management, descriptions, announcements
     ├── motion.ts           # --motion gate, prefers-reduced-motion, Motion toggle
+    ├── sound.ts            # Sound toggle, lazy Audio element (Requirement 19)
+    ├── env.d.ts            # declare const __NECROPOLIS_AUDIO__: boolean
     (styles live in packages/web/styles/, not under src/)
 ```
 
@@ -218,7 +222,7 @@ export interface ModeDeps {
 }
 ```
 
-Sample mode reads the bundled `fixtures/sample-requirements.txt` and `fixtures/sample-package.json` (imported as raw strings via Vite `?raw`), shows the fixture capture date in the UI, and never issues a network request.
+Sample mode reads the bundled `fixtures/sample-requirements.txt` and `fixtures/sample-package.json` (imported as raw strings via Vite `?raw`), shows the fixture capture date in the UI, and never issues a network request. The only other request the page can make in this mode is the same-origin Theme_Track request after a Sound press (Requirement 2.3, 19.8).
 
 ### Scene layout (scene/layout.ts)
 
@@ -352,6 +356,63 @@ Implements the core `Cache` interface for live mode: in-memory first, `sessionSt
 - After a scan, a text summary is announced via `aria-live`: "15 packages: 9 in formation, 3 adrift, 3 wrecks, 2 contaminated".
 - Text contrast ≥ 4.5:1 (palette in design-system.md is chosen for this; a contrast unit test asserts the token pairs used for text).
 
+### Sound toggle (sound.ts, Requirement 19)
+
+An optional, off-by-default header button that plays one looped file. The file is not in the repository.
+
+**Audio_Flag (build time).** `vite.config.ts` computes `existsSync(resolve(__dirname, 'public/audio/theme.mp3'))` and injects it with `define: { __NECROPOLIS_AUDIO__: JSON.stringify(exists) }`. `src/env.d.ts` declares `declare const __NECROPOLIS_AUDIO__: boolean`. This constant is the only way the app learns whether the file exists: no `fetch`, no HEAD request, no `Audio` probe, no `import.meta.glob` (Vite cannot import from `public/`) (19.12). `app.ts` reads the constant once and passes it to `mountSoundToggle`, so tests can pass either value without touching the build.
+
+```ts
+export interface SoundDeps {
+  audioAvailable: boolean;                 // __NECROPOLIS_AUDIO__ in production
+  storage: Pick<Storage, 'getItem' | 'setItem'>;
+  createAudio(url: string): HTMLAudioElement;   // default: (u) => new Audio(u)
+  baseURI: string;                         // document.baseURI
+  announce(message: string): void;         // non-modal status region
+}
+export function mountSoundToggle(header: HTMLElement, deps: SoundDeps): HTMLButtonElement | undefined;
+```
+
+**Flag false: the control is hidden, not disabled.** `mountSoundToggle` returns `undefined` and adds nothing to the DOM. A disabled button would need an explanation of a missing file that visitors cannot act on. In this state the module creates no audio element, makes no request for the track, and writes no console message (19.11). The header at 1280 px and 390 px (Requirement 10.5) then contains no Sound control.
+
+**Flag true: the control.**
+
+- A `<button type="button">` with visible text "Sound", so the accessible name is "Sound" (19.3). The state is `aria-pressed="true|false"`. Enter and Space work because it is a native button (19.4). The 3 px `--running` focus ring comes from the shared focus style.
+- State key: `localStorage['necropolis.sound']`, value `"on"` or `"off"`. Absent means off (19.2). Writes happen on every change (19.5). Reads and writes are wrapped in try/catch; if storage throws, the toggle works for the session only.
+- On load, a stored `"on"` renders `aria-pressed="true"` but starts nothing and creates no audio element (19.6, 19.7, 19.14). The toggle is then "armed": the first press in the session starts playback and the state stays `"on"`. Any later press toggles normally. A stored `"off"` or no value renders `aria-pressed="false"`.
+- On a press that turns sound on (or the first press while armed): create the element once with `deps.createAudio(new URL('audio/theme.mp3', deps.baseURI).href)`, set `loop = true` and `volume = 0.4`, and call `play()` (19.8). The element is created in this press handler only. Nothing is created or requested earlier.
+- On a press that turns sound off: `pause()` and keep the element for reuse (19.9).
+- Failure (19.10): `play()` returning a rejected promise, or an `error` event on the element, sets the toggle to `aria-pressed="false"`, stores `"off"`, and calls `announce("Sound is unavailable.")`. The message goes to the non-modal status region. There is no dialog and no thrown error.
+- Motion independence (19.13): `sound.ts` does not import `motion.ts` and does not read `prefers-reduced-motion` or the Motion toggle. The toggle triggers no animation or flashing (19.15).
+- Offline (19.16): the track is a same-origin file in `dist/audio/`, so playback after a press needs no network when the build contains it.
+
+```pascal
+PROCEDURE onPress()
+  IF audio = null THEN                      // first press this session
+    IF state = "off" THEN state ← "on" END IF   // armed "on" stays "on"
+    audio ← createAudio(url(baseURI, "audio/theme.mp3"))
+    audio.loop ← true; audio.volume ← 0.4
+    store("on"); setPressed(true)
+    play(audio) ON REJECT OR audio.error → fail()
+  ELSE IF state = "on" THEN
+    audio.pause(); state ← "off"; store("off"); setPressed(false)
+  ELSE
+    state ← "on"; store("on"); setPressed(true)
+    play(audio) ON REJECT → fail()
+  END IF
+END PROCEDURE
+
+PROCEDURE fail()
+  state ← "off"; store("off"); setPressed(false); announce("Sound is unavailable.")
+END PROCEDURE
+```
+
+**Repository and deployment.**
+
+- `.gitignore` lists `packages/web/public/audio/` (19.17). Git tracks no file under it.
+- `packages/web/assets/ASSETS.md` (and the root `README.md` if the owner prefers) carries a short note: the track path is `packages/web/public/audio/theme.mp3`; the file is not committed; the Pages demo ships without it; the owner supplies a file whose licence permits distribution before it is deployed (19.18). An asset entry for the file is added only when such a file is added.
+- The Pages workflow runs without the file, so the deployed build has `__NECROPOLIS_AUDIO__ = false` and no Sound control (19.19). A locally built page with the file present has the control.
+
 ## Data Models
 
 The web layer adds only view models (`BandModel`, `SceneObject`, `ManifestRow` above). Everything else is `AuditResult`, `ScoredPackage`, `EvidenceItem`, `Successor` from `@necropolis/core` — the core-analysis design's types, unchanged.
@@ -410,10 +471,22 @@ Age alone never produces "dead".
 - `dom.test.ts`: `safeLink` examples (`https://example.org/a` → anchor; `undefined`, `javascript:alert(1)`, `data:text/html,x`, `file:///etc/passwd`, `//evil.example/x`, `/relative`, `https://a.b/c d` → plain text); `el`/`svgEl` set text via `textContent`.
 - `no-inner-html.test.ts` (static check): reads every `*.ts` file under `packages/web/src` (excluding `*.test.ts`) and fails on any match of `/\b(innerHTML|outerHTML|insertAdjacentHTML)\b|document\.write|new DOMParser/`.
 - `motion.test.ts`: `--motion` off stops all animation classes; `prefers-reduced-motion` overrides the toggle.
+- `sound.test.ts` (Requirement 19, stub `createAudio`, stub storage, stub `fetch` that fails the test if called):
+  - flag false: `mountSoundToggle` returns `undefined`, the header has no Sound control, `createAudio` is never called, no console output;
+  - flag true: the toggle exists with accessible name "Sound" and `aria-pressed="false"` when storage is empty;
+  - nothing loads before the press: after mount (including with stored `"on"`), `createAudio` was not called and `fetch` was not called;
+  - first press: `createAudio` called once with a URL ending `audio/theme.mp3` relative to `baseURI`, `loop === true`, `volume === 0.4`, `play()` called;
+  - state persisted: each change writes `necropolis.sound` as `"on"` or `"off"`; a stored `"on"` renders `aria-pressed="true"` without playback, and the first press then plays and stays `"on"`;
+  - off press calls `pause()`;
+  - `play()` rejection and an `error` event return the toggle to off, store `"off"` and announce "Sound is unavailable.";
+  - reduced motion: with `prefers-reduced-motion: reduce` matching, and with the Motion toggle off, the press still plays; the module does not import `motion.ts`;
+  - no probe: no HEAD request or any request is issued by mount.
+- `audio-not-tracked.test.ts` (static): `git ls-files packages/web/public/audio` yields nothing, and `.gitignore` contains the line `packages/web/public/audio/` and no `.kiro` entry.
+- `vite-config.test.ts`: the `define` value is `true` when the file exists and `false` when it does not (the config function takes the base directory as a parameter so a temp directory can be used).
 
 ### Build / deploy check
 
-- `vite build` produces `dist/` with relative asset paths; the GitHub Actions workflow builds and deploys to the project page; a smoke assertion loads `dist/index.html` in jsdom, runs the sample scan, and expects the summary announcement.
+- `vite build` produces `dist/` with relative asset paths; the GitHub Actions workflow builds and deploys to the project page; a smoke assertion loads `dist/index.html` in jsdom, runs the sample scan, and expects the summary announcement. The Pages workflow builds without `public/audio/theme.mp3`; a check asserts the built bundle has the Audio_Flag false and `dist/audio/` absent (Requirement 19.19).
 
 ## Performance Considerations
 
@@ -430,6 +503,7 @@ Age alone never produces "dead".
 - Links from registry data (evidence source URLs, repository URLs, successor source URLs) are built only by `safeLink`, which gates on the core `safeRegistryUrl`: clean `https:`/`http:` URLs only, canonical `href`, always `rel="noopener noreferrer"`. Everything else becomes plain text. No link is ever built from a raw registry string, and `javascript:`, `data:`, `file:` and scheme-relative URLs never reach an `href` (Requirement 17).
 - Attribute names and event handlers are never derived from registry data; only attribute values are.
 - `sessionStorage` cache stores only registry response bodies keyed by URL.
+- The Theme_Track is a same-origin static file. The page requests no third-party audio and never probes for the file. The file is git-ignored so no file of unsettled licence enters the repository or the Pages deployment.
 
 ## Dependencies
 
@@ -470,7 +544,7 @@ All MIT — within the allowed set; recorded in `docs/third-party.md`. No runtim
 
 ### Property 5: Sample mode is offline-safe
 
-*For all* user interactions in sample mode, no network request is issued; any attempted fetch of a non-fixture URL fails with an error naming the URL.
+*For all* user interactions in sample mode, no network request is issued other than the same-origin Theme_Track request after a Sound press; any attempted fetch of a non-fixture URL fails with an error naming the URL.
 
 **Validates: Requirements 2.3, 2.7**
 
@@ -554,6 +628,12 @@ for (const file of listSourceFiles('packages/web/src', { excludeTests: true })) 
 ```
 
 Names longer than 16 characters are truncated in the scene with an ellipsis (Requirement 7.11); the equality in step 3 therefore compares the visible prefix, while the Manifest table and tooltip are checked against the full string.
+
+### Property 9: Sound is user-initiated and independent of motion
+
+*For all* page loads and stored states, no audio element is created and no request for the Theme_Track is issued until the user presses the Sound toggle; when the Audio_Flag is false the toggle is absent and nothing about audio happens at all. *For all* values of `prefers-reduced-motion` and of the Motion toggle, a press behaves identically. The first playback uses `loop = true` and `volume = 0.4`.
+
+**Validates: Requirements 19.1, 19.6, 19.7, 19.8, 19.11, 19.12, 19.13, 19.14**
 
 ## Example Usage
 

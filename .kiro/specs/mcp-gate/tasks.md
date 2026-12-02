@@ -2,22 +2,19 @@
 
 ## Overview
 
-Build the install-time gate in this order: a hook-contract spike, the command-line parser, the Core `checkPackage` export with the missing `undici` fixtures, the gate verdict on fixtures, hook wiring, live mode with the file cache, the `report-on-stop` hook, and last the droppable MCP server. Nothing before task 10 imports from or depends on `packages/mcp`. All `.ts` files follow the design's type-stripping rules: no `enum`, no `namespace`, no parameter properties, and relative imports use the `.js` extension. Every new source file starts with `// SPDX-License-Identifier: AGPL-3.0-only`. Each top-level task ends with `npm test` passing from the repository root.
+The hook contract was verified by an external probe on 2 December 2026 (task 1, already complete; see the Introduction of `requirements.md` and "Hook Files" in `design.md`). Build the install-time gate in this order: the command-line parser, the Core `checkPackage` export with the missing `undici` fixtures, the gate verdict on fixtures, hook wiring, live mode with the file cache, the `report-on-stop` hook, and last the droppable MCP server. Two points stay unverified: the Kiro IDE (A5) and the `Stop` trigger (A6). Task 6.3 documents A5 as unverified, and task 8.3 verifies the `Stop` event shape before any field is read. Nothing before task 10 imports from or depends on `packages/mcp`. All `.ts` files follow the design's type-stripping rules: no `enum`, no `namespace`, no parameter properties, and relative imports use the `.js` extension. Every new source file starts with `// SPDX-License-Identifier: AGPL-3.0-only`. Each top-level task ends with `npm test` passing from the repository root.
 
 ## Tasks
 
-- [ ] 1. Spike: verify the Kiro Pre Tool Use hook contract
-  - Write `.kiro/hooks/deps-gate.json` as the smallest blocking hook: `version: "v1"`, name `deps-gate`, trigger `PreToolUse`, matcher `shell` (design "Hook Files"), action type `command`, one hard-coded command, timeout 15
-  - The command copies stdin to `${TMPDIR:-/tmp}/necropolis-hook-event.json`, exits 2 with a one-line stderr message when stdin contains the literal marker `necropolis-spike-block`, and exits 0 otherwise. It calls no `gate` code and no other repository file.
-  - Run it by hand in a Kiro IDE session and in a `kiro-cli` session: one shell call without the marker (must run) and one with the marker (must be blocked, and the agent must see the stderr text)
-  - Record, for each surface: the JSON field that carries the shell command line (A1, A2), the tool name and whether matcher `shell` matched or an explicit regex was needed (A3), the blocking exit code and where stderr went (A4), any IDE vs CLI difference (A5), and the working directory the hook command ran in and whether a `node packages/gate/bin/gate.js` style relative path resolves (needed by task 6)
-  - Verify A6 separately: a throwaway `agent`-type `SessionStart` hook injects its prompt, and a `Stop` command hook fires once per turn. Delete the throwaway hooks afterwards.
-  - Update `.kiro/specs/mcp-gate/design.md`: in the "Hook Files" section, change each of A1–A6 from unverified to verified or failed with the observed facts; fix the `deps-gate.json` example (matcher, stdin field name, the command that launches `gate`, timeout); update Risks items 1 and 4
-  - Update the "Assumptions about the Kiro hook contract" list in the `.kiro/specs/mcp-gate/requirements.md` Introduction to the observed facts, as Requirement 8.11 demands. Change no acceptance criterion.
-  - Write the findings with the date into `docs/kiro-journal.md` (create it with a title line if missing)
-  - Decide and record the enforcement path per surface. If the command hook blocks on a surface, keep the command-hook path. If it does not, create `.kiro/hooks/deps-gate-agent.json` exactly as the design's "Fallback agent hook" section shows, and note that tasks 6.1–6.3 follow the fallback for that surface.
-  - Leave `.kiro/hooks/deps-gate.json` in a working state. Task 6 replaces its command.
-  - Do not edit `.gitignore`; `.kiro` must stay tracked
+- [x] 1. Hook-contract spike (completed by external probe, 2 Dec 2026)
+  - Run outside this repository on 2 December 2026 with kiro-cli 3.8.1 (v3 engine, Linux). Nothing in this task creates a file under `.kiro/hooks` or edits `.gitignore`.
+  - VERIFIED: hook file shape (`version` `v1`, trigger `PreToolUse`, matcher `shell`, action type `command`, timeout 15; the command runs with the workspace root as working directory)
+  - VERIFIED: stdin is one JSON object with `tool_name` (`execute_bash`), `tool_input.command` and `tool_input.cwd`; `tool_input.cwd` may be null, and the top-level `cwd` is then used
+  - VERIFIED: only exit code 2 blocks the tool call (exit 1 does not); the agent receives the hook's stderr verbatim
+  - VERIFIED: hooks load only in the v3 engine; scripted sessions need `--v3` and `--trust-workspace`, and `--trust-all-tools` does not bypass the hook
+  - VERIFIED: the agent may call an absolute path (`/usr/bin/npm install request`) and may chain commands (`cd app && npm install request`)
+  - VERIFIED: the wording of stderr steers the agent; a message that names exactly one successor and ends with "Install <successor> instead." led the agent to install it
+  - NOT verified: behaviour in the Kiro IDE (A5), and the `Stop` trigger and `agent`-type hooks (A6). No fallback agent hook is created now.
   - _Requirements: 8.1, 8.2, 8.3, 8.4, 8.11, 8.12_
 
 - [ ] 2. Command-line parser and gate package scaffold
@@ -136,22 +133,34 @@ Build the install-time gate in this order: a hook-contract spike, the command-li
 
 - [ ] 6. Wire `deps-gate` to the gate CLI
   - [ ] 6.1 Add the `hook-check` subcommand in `packages/gate/src/hook-check.ts` and register it in `cli.ts`
-    - Read the hook event JSON from stdin and take the command line from the field recorded in task 1. No command line in the event → exit 0. Never pass the command line through a shell or an argv expansion.
-    - Run `runGate`. Block → `renderBlockMessage` on stderr, exit 2. Allow → Notes on stderr, exit 0. Any failure of the subcommand itself, including unparseable stdin → Note, exit 0.
-    - Tests in `hook-check.test.ts` spawn `node packages/gate/bin/gate.js hook-check` with `NECROPOLIS_FIXTURES=1` and a hook-event JSON on stdin, using the event shape recorded in task 1: `npm install request` → exit 2 and stderr contains `got`; `pip install nose` → exit 2 and stderr contains `pytest`; `npm install undici` → exit 0; event without a command → exit 0; garbage stdin → exit 0
+    - Read the hook event JSON from stdin. Take the command line from `tool_input.command`; take the working directory from `tool_input.cwd`, or from the top-level `cwd` when `tool_input.cwd` is null or absent. Never pass the command line through a shell or an argv expansion.
+    - Parse the whole string with `parseCommandLine` before loading anything else. When it returns no Install_Request and no Note, exit 0 at once, without importing the Core, the file cache or the network code (the hook fires for every shell call).
+    - Otherwise run `runGate`. Block → `renderBlockMessage` on stderr, exit 2. Allow → Notes on stderr, exit 0. Any failure of the subcommand itself, including unparseable stdin or a failure while loading modules → Note, exit 0. `hook-check` never exits 1, because exit 1 does not block.
+    - Tests in `hook-check.test.ts` spawn `node packages/gate/bin/gate.js hook-check` from the workspace root with `NECROPOLIS_FIXTURES=1` and a hook-event JSON on stdin (fields `hook_event_name`, `cwd`, `tool_name` `execute_bash`, `tool_input.command`, `tool_input.cwd`):
+      - `npm install request` → exit 2 and stderr contains `got` and its source
+      - absolute-path npm, `/usr/bin/npm install request` → exit 2
+      - chained command, `cd app && npm install request` → exit 2
+      - `pip install nose` → exit 2 and stderr contains `pytest`
+      - `npm install undici` → exit 0
+      - a non-install command such as `ls` → exit 0 with nothing on stderr
+      - `tool_input.cwd` null with a valid top-level `cwd` → same verdict as with `tool_input.cwd` set
+      - event without a command, malformed JSON on stdin, and an injected internal error → exit 0 with a Note
+      - no case ever exits 1
     - _Requirements: 8.2, 8.3, 8.4, 8.5, 8.7, 8.8_
 
-  - [ ] 6.2 Replace the spike command in `.kiro/hooks/deps-gate.json`
-    - Keep the matcher and timeout verified in task 1. The command launches `node packages/gate/bin/gate.js hook-check` using the path form verified in task 1 (workspace bins are not on `PATH`), and forwards `NECROPOLIS_FIXTURES` from the session environment.
-    - Add a test that parses the hook file and asserts: name, trigger `PreToolUse`, action type `command`, and that the command references `hook-check` and no `packages/mcp` path
-    - If task 1 found a surface where the command hook does not block, keep `.kiro/hooks/deps-gate-agent.json` for that surface, and update its prompt to the exact `gate "<command line>"` invocation that works from the workspace root
-    - After this task the demo works: `npm install request` blocked, `pip install nose` blocked, `npm install undici` passes
-    - _Requirements: 8.1, 8.6, 8.9, 8.10, 8.12_
+  - [ ] 6.2 Create `.kiro/hooks/deps-gate.json`
+    - Content as in the design's "Hook Files" section: `version` `v1`, one hook named `deps-gate`, trigger `PreToolUse`, matcher `shell`, action type `command` with the command `node packages/gate/bin/gate.js hook-check`, timeout 15. The relative path resolves because the command runs with the workspace root as working directory. No `NECROPOLIS_FIXTURES` plumbing: the hook inherits the Kiro process environment.
+    - Add a test that parses the file and asserts: name, trigger `PreToolUse`, matcher `shell`, action type `command`, the command string, timeout 15, and that the command references no `packages/mcp` path
+    - Do not edit `.gitignore`; `.kiro` must stay tracked
+    - After this task `npm install request` and `pip install nose` are blocked and `npm install undici` passes in a Kiro CLI v3 session
+    - _Requirements: 8.1, 8.6, 8.9, 8.10_
 
   - [ ] 6.3 Write the enforcement section of `docs/architecture.md`
-    - Create `docs/architecture.md` if it does not exist. Describe the hook flow (hook → `gate hook-check` → Core) and, per surface (IDE, CLI), whether enforcement is a hard block (command hook) or depends on the agent following a prompt (fallback hook), using the task 1 results.
-    - Mention the known gap: a hook process killed by the hook timeout cannot fail open from inside the gate
-    - _Requirements: 8.11, 8.13_
+    - Create `docs/architecture.md` if it does not exist. Describe the hook flow (hook → `gate hook-check` → Core), exit code 2 as the only blocking code, and the verified kiro-cli 3.8.1 behaviour: the hook loads only in the v3 engine, so scripted sessions use `--v3 --trust-workspace`, and a v2 session silently skips it.
+    - State that enforcement in the Kiro IDE is NOT YET VERIFIED (A5). Add a short manual verification checklist for a person to run in the IDE: the hook loads, matcher `shell` matches, stdin carries `tool_input.command`, exit 2 blocks, exit 1 does not. Mark it as not yet run. This is documentation only; no task runs it.
+    - State that no fallback agent hook exists. If the manual IDE check later fails, a Fallback_Hook (Requirement 8.12) is added then, and the document must say enforcement on that surface depends on the agent following the prompt (Requirement 8.13).
+    - Mention the known gap: a hook process killed by the hook timeout cannot fail open from inside the gate, and the effect of a hook timeout on the tool call is not verified
+    - _Requirements: 8.11, 8.12, 8.13_
 
 - [ ] 7. Live mode and file cache
   - [ ] 7.1 Implement `packages/gate/src/file-cache.ts` exporting `makeFileCache(cacheDir?)`
@@ -174,16 +183,24 @@ Build the install-time gate in this order: a hook-contract spike, the command-li
 
 - [ ] 8. `report-on-stop` hook
   - [ ] 8.1 Implement `packages/gate/src/journal.ts` and the `journal-entry` subcommand in `cli.ts`
-    - Read the Stop event from stdin and write one entry in the design's "Journal Entry Format": ISO timestamp from the injected clock, surface, spec/task, prompt, what was done, follow-up. Use `"unknown"` for any field the event does not carry, and "Nothing — no file change or task progress detected this turn." when applicable.
-    - Create `docs/kiro-journal.md` with the title `# Kiro Journal` if missing; append only (`appendFile`); write only the derived fields, with control characters stripped and length capped; never write the raw event or any environment value; always exit 0. The journal path is a parameter so tests use a temporary directory.
-    - Use the Stop event fields recorded in task 1
-    - Tests in `journal.test.ts`: append leaves earlier bytes unchanged, missing file gets the title line, unknown-field fallback, an environment variable set in the test never appears in the output, hostile prompt text is stripped and capped
-    - _Requirements: 9.2, 9.3, 9.4, 9.5, 9.6, 9.7_
+    - The `Stop` event shape is NOT verified (A6), so this sub-task reads no field of the event. It still reads stdin, writes one entry in the design's "Journal Entry Format" with the ISO timestamp from the injected clock and `"unknown"` for the surface, spec/task, prompt, what was done and follow-up (Requirement 9.3), and always exits 0.
+    - Create `docs/kiro-journal.md` with the title `# Kiro Journal` if missing; append only (`appendFile`); never write the raw event or any environment value. The journal path is a parameter so tests use a temporary directory.
+    - Add an opt-in `--record-event <path>` flag that copies stdin to the given file, for the manual capture in 8.3. It is never used by the hook file.
+    - Tests in `journal.test.ts`: append leaves earlier bytes unchanged, missing file gets the title line, every field is `unknown` for an arbitrary event, an environment variable set in the test never appears in the output, malformed stdin still appends an entry and exits 0
+    - _Requirements: 9.2, 9.3, 9.4, 9.5, 9.7, 9.9_
 
-  - [ ] 8.2 Add `.kiro/hooks/report-on-stop.json`
-    - Name `report-on-stop`, trigger `Stop`, action type `command` that runs `node packages/gate/bin/gate.js journal-entry` (path form from task 1), timeout 10, exactly one hook entry so it fires once per turn
-    - Add a test that parses the file and asserts name, trigger, action type and the single-entry shape
+  - [ ] 8.2 Create `.kiro/hooks/report-on-stop.json`
+    - Name `report-on-stop`, trigger `Stop`, action type `command` with `node packages/gate/bin/gate.js journal-entry`, timeout 10, exactly one hook entry. Same file format as the verified `deps-gate.json`; the `Stop` trigger itself is unverified until 8.3.
+    - Add a test that parses the file and asserts name, trigger, action type, command and the single-entry shape
+    - Do not edit `.gitignore`. Create no fallback agent hook.
     - _Requirements: 9.1, 9.8_
+
+  - [ ] 8.3 Verify the `Stop` event, then read only verified fields
+    - Manual step, run by a person: in a Kiro session with the hook from 8.2, run `journal-entry --record-event` once (temporary local change to the hook command, reverted afterwards) to capture a real `Stop` event. Store it as `fixtures/hooks/stop-event.json` with the capture date and Kiro version in a `capturedAt` envelope, in the style of the other fixtures. Check also whether `Stop` fires once per turn (Requirement 9.8).
+    - Update `journal.ts` to read only the fields present in that recorded event (surface, spec/task, prompt, summary), each stripped of control characters and capped in length; any field absent from a given event stays `unknown`
+    - Tests in `journal.test.ts` using `fixtures/hooks/stop-event.json`: the verified fields appear in the entry, a copy of the event with each field removed falls back to `unknown`, hostile text in a field is stripped and capped, the raw event is never written
+    - If no real event can be captured, stop and report it. Do not invent an event shape, and leave `journal.ts` as written in 8.1.
+    - _Requirements: 9.2, 9.3, 9.6, 9.7, 9.8, 9.9_
 
 - [ ] 9. Checkpoint - Ensure all tests pass
   - Ensure all tests pass, ask the user if questions arise.
@@ -209,8 +226,8 @@ Build the install-time gate in this order: a hook-contract spike, the command-li
 ## Notes
 
 - Tasks marked with `*` are optional and can be skipped for a faster MVP. Task 10 is optional as a whole because the MCP server is droppable; its sub-tasks carry the `*`.
-- Task 1 is a manual verification spike in live Kiro sessions. Tasks 6, 7 and 8 use the field names and path forms it records.
-- Tests never issue live network requests. Task 3.2 is the only step that needs the network, and only to capture the `undici` fixtures.
+- Task 1 was completed by an external probe on 2 December 2026; its verified facts are in `requirements.md` and `design.md`. Unverified and tracked: the Kiro IDE (A5, documented in task 6.3) and the `Stop` event (A6, verified inside task 8.3). Task 8.3 and the IDE checklist need a live Kiro session run by a person.
+- Tests never issue live network requests. Task 3.2 is the only step that needs the network, and only to capture the `undici` fixtures. Task 8.3 needs a live Kiro session to capture one `Stop` event.
 - Do not edit `LICENSE` or `docs/provenance.md`. Do not add `.kiro` or any subfolder to `.gitignore`.
 - Keep out of scope what Requirement 11.7 lists: no `suggest_successor` tool, no custom agent, no file-save hook, no GitHub API call, no other ecosystem, no lock-file parsing.
 
@@ -219,18 +236,18 @@ Build the install-time gate in this order: a hook-contract spike, the command-li
 ```json
 {
   "waves": [
-    { "id": 0, "tasks": ["1"] },
-    { "id": 1, "tasks": ["2.1", "3.1", "3.2"] },
-    { "id": 2, "tasks": ["2.2", "4.1"] },
-    { "id": 3, "tasks": ["2.3", "2.4", "2.5", "2.6", "4.2"] },
-    { "id": 4, "tasks": ["4.3", "4.4", "4.5", "4.6"] },
-    { "id": 5, "tasks": ["4.7", "4.8"] },
-    { "id": 6, "tasks": ["5"] },
-    { "id": 7, "tasks": ["6.1"] },
-    { "id": 8, "tasks": ["6.2", "6.3", "7.1"] },
-    { "id": 9, "tasks": ["7.2", "7.3"] },
-    { "id": 10, "tasks": ["8.1"] },
-    { "id": 11, "tasks": ["8.2"] },
+    { "id": 0, "tasks": ["2.1", "3.1", "3.2"] },
+    { "id": 1, "tasks": ["2.2", "4.1"] },
+    { "id": 2, "tasks": ["2.3", "2.4", "2.5", "2.6", "4.2"] },
+    { "id": 3, "tasks": ["4.3", "4.4", "4.5", "4.6"] },
+    { "id": 4, "tasks": ["4.7", "4.8"] },
+    { "id": 5, "tasks": ["5"] },
+    { "id": 6, "tasks": ["6.1"] },
+    { "id": 7, "tasks": ["6.2", "6.3", "7.1"] },
+    { "id": 8, "tasks": ["7.2", "7.3"] },
+    { "id": 9, "tasks": ["8.1"] },
+    { "id": 10, "tasks": ["8.2"] },
+    { "id": 11, "tasks": ["8.3"] },
     { "id": 12, "tasks": ["9"] },
     { "id": 13, "tasks": ["10.1"] },
     { "id": 14, "tasks": ["10.2"] },
@@ -238,3 +255,4 @@ Build the install-time gate in this order: a hook-contract spike, the command-li
   ]
 }
 ```
+

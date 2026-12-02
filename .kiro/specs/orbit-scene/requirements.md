@@ -1,5 +1,7 @@
 # Requirements Document
 
+Accepted by the owner on 2 December 2026 with rulings 1–5
+
 ## Introduction
 
 The `orbit-scene` feature is the static web page of Necropolis. It lives in the npm workspace package `packages/web` (Vite, TypeScript, plain DOM and SVG, CSS animations only) and uses the pure engine `@necropolis/core` from the `core-analysis` spec to turn an audit result into an orbital necropolis: an SVG scene with three bands and a "No signal" row, an equivalent table view ("Manifest"), a "Ship's log" evidence dialog, and a Markdown report export.
@@ -8,7 +10,9 @@ The page runs in two modes. Sample mode uses bundled fixtures, works offline, an
 
 The visual contract is `.kiro/steering/design-system.md`. The wording rule of `.kiro/steering/product.md` (evidence, not verdicts) applies to every string on the page.
 
-Out of scope: sound, share links, JSON export, any backend or account, and any AI model. Table sorting, the star layers and the scan-line animation are optional.
+An optional Sound toggle plays a looped theme track when an audio file is present at one documented, git-ignored path (Requirement 19). The audio file is not part of the repository and the deployed demo ships without it unless the owner later provides a distributable file.
+
+Out of scope: share links, JSON export, any backend or account, and any AI model. Table sorting, the star layers and the scan-line animation are optional.
 
 ## Glossary
 
@@ -37,6 +41,9 @@ Out of scope: sound, share links, JSON export, any backend or account, and any A
 - **Registry_Link**: An HTML anchor whose `href` is derived from Registry_Data (an evidence source URL, a repository URL or a successor source URL).
 - **Explicit_Signal**: An npm `deprecated` message, a PyPI `yanked` flag, a PyPI classifier `Development Status :: 7 - Inactive`, or an archived repository flag.
 - **Steering_Files**: `.kiro/steering/structure.md` and `.kiro/steering/design-system.md`.
+- **Sound_Toggle**: The header button that starts and stops the Theme_Track and exposes its state through `aria-pressed`.
+- **Theme_Track**: The looped audio file at `packages/web/public/audio/theme.mp3`, served as `dist/audio/theme.mp3` and fetched at runtime as `audio/theme.mp3` relative to the page base. The file is not committed.
+- **Audio_Flag**: A build-time constant computed in `vite.config.ts` from the existence of the Theme_Track file and injected with the Vite `define` option. It is the only means by which the Web_App detects the Theme_Track. (`import.meta.glob` is not used because Vite cannot import files from `public/`.)
 - **Pages_Workflow**: The GitHub Actions workflow that builds and deploys the static site to GitHub Pages.
 
 ## Requirements
@@ -47,13 +54,13 @@ Out of scope: sound, share links, JSON export, any backend or account, and any A
 
 #### Acceptance Criteria
 
-1. THE Web_App SHALL reside in the npm workspace package `packages/web` containing `index.html`, `src/`, `styles/` and `assets/`.
+1. THE Web_App SHALL reside in the npm workspace package `packages/web` containing `index.html`, `src/`, `styles/`, `assets/` and `public/`.
 2. THE Web_App SHALL import runtime code only from `@necropolis/core` and from its own modules.
 3. THE Core SHALL import nothing from `packages/web`.
-4. WHEN the steering alignment step runs, THE alignment step SHALL replace the `web/` line in `structure.md` with `packages/web/` and the same contents, and SHALL name `packages/web` alongside `mcp` and `gate` in the import-rules sentence.
+4. WHEN the steering alignment step runs, THE alignment step SHALL replace the `web/` line in `structure.md` with `packages/web/` and the same contents, except that `public/` is added and `audio/` is moved under it as `public/ (audio/, git-ignored)`, giving `assets/ (fonts/, img/, ASSETS.md), public/ (audio/, git-ignored)`, and SHALL name `packages/web` alongside `mcp` and `gate` in the import-rules sentence.
 5. WHEN the steering alignment step runs, THE alignment step SHALL change the `fileMatchPattern` in the front matter of `design-system.md` from `web/**` to `packages/web/**` and leave the body of `design-system.md` unchanged.
 6. THE steering alignment step SHALL complete before any file is created under `packages/web`.
-7. THE `.gitignore` file SHALL list `packages/web/dist` and SHALL NOT list `.kiro` or any `.kiro` subfolder.
+7. THE `.gitignore` file SHALL list `packages/web/dist` and `packages/web/public/audio/`, and SHALL NOT list `.kiro` or any `.kiro` subfolder.
 8. THE Web_App SHALL use no UI framework, no canvas and no WebGL.
 9. THE Web_App SHALL carry the header `// SPDX-License-Identifier: AGPL-3.0-only` in every new source file.
 10. THE Web_App dependencies SHALL be limited to MIT, ISC, BSD or Apache-2.0 licensed packages and SHALL be listed in `docs/third-party.md`.
@@ -68,7 +75,7 @@ Out of scope: sound, share links, JSON export, any backend or account, and any A
 
 1. THE Web_App SHALL show the link "Try the ghost fleet sample" on the initial page.
 2. WHEN the user activates the link "Try the ghost fleet sample", THE Web_App SHALL audit the bundled sample manifests and render the Scene and the Manifest_View from the resulting Audit_Result.
-3. WHILE Sample_Mode is active, THE Web_App SHALL issue no network request.
+3. WHILE Sample_Mode is active, THE Web_App SHALL issue no network request other than the same-origin request for the Theme_Track described in Requirement 19.
 4. WHILE Sample_Mode is active, THE Web_App SHALL compute package age relative to the Capture_Date, not the current date.
 5. WHILE Sample_Mode is active, THE Web_App SHALL display the Capture_Date.
 6. WHEN the device has no network connection, THE Web_App SHALL complete a Sample_Mode scan with the same Audit_Result as with a network connection.
@@ -214,7 +221,7 @@ Out of scope: sound, share links, JSON export, any backend or account, and any A
 2. WHEN the page width is 390 px, THE Scene SHALL stack the bands as labelled grids and SHALL show every Scene_Object fully on screen with no overlap.
 3. WHEN the page width is 390 px, THE Ships_Log SHALL slide in from the bottom of the page; WHEN the page width is larger than 390 px, THE Ships_Log SHALL slide in from the right.
 4. WHILE the Ships_Log is open, THE Ships_Log SHALL leave the selected Scene_Object uncovered.
-5. THE Web_App SHALL show the header with the logo, the file input, the button "Scan the orbit", the View_Toggle and the Motion toggle at 1280 px and at 390 px.
+5. THE Web_App SHALL show the header with the logo, the file input, the button "Scan the orbit", the View_Toggle, the Motion toggle and, WHERE the Audio_Flag is true, the Sound_Toggle at 1280 px and at 390 px.
 
 ---
 
@@ -283,7 +290,6 @@ Out of scope: sound, share links, JSON export, any backend or account, and any A
 5. WHILE the media query `prefers-reduced-motion: reduce` matches, THE Motion_Control SHALL keep all animations stopped regardless of the Motion toggle.
 6. WHERE the scan-line animation is provided, THE Web_App SHALL play it once for 2.5 s after a scan and SHALL skip it while Motion_Control has animation stopped.
 7. WHERE the star layers are provided, THE Web_App SHALL animate them with a 120 s cycle.
-8. THE Web_App SHALL render no sound control and SHALL load no audio file.
 
 ---
 
@@ -352,3 +358,31 @@ Out of scope: sound, share links, JSON export, any backend or account, and any A
 4. THE Web_App source code under `packages/web/src` SHALL contain no use of `innerHTML`, `outerHTML`, `insertAdjacentHTML`, `document.write` or `DOMParser` on a string derived from Registry_Data.
 5. FOR ALL package names, versions, deprecation messages, summaries and epitaph parts that contain the characters `<`, `>`, `&`, `"` and `'`, THE Web_App SHALL show those characters literally and SHALL add no element or attribute to the DOM (injection property).
 6. THE Web_App SHALL apply requirement 18 to the Scene, the Manifest_View, the Ships_Log, the warnings region, the text summary, the tooltips, the accessible descriptions and the Markdown fallback dialog.
+
+---
+
+### Requirement 19: Sound Toggle
+
+**User Story:** As a visitor who wants atmosphere, I want an optional, off-by-default sound toggle, so that I can play a looped theme without any surprise audio and without the repository shipping a file whose licence does not allow it.
+
+#### Acceptance Criteria
+
+1. WHERE the Audio_Flag is true, THE Web_App SHALL show the Sound_Toggle in the header.
+2. WHEN the page loads and `localStorage` holds no sound choice, THE Sound_Toggle SHALL be in the off state with `aria-pressed="false"`.
+3. THE Sound_Toggle SHALL expose its state through `aria-pressed` and SHALL have the visible text label "Sound" as its accessible name.
+4. THE Sound_Toggle SHALL be operable with the Enter key and the Space key and SHALL show the 3 px `--running` focus ring.
+5. WHEN the user changes the Sound_Toggle, THE Web_App SHALL store the choice in `localStorage`.
+6. WHEN the page loads and `localStorage` holds the on state, THE Sound_Toggle SHALL show `aria-pressed="true"` and THE Web_App SHALL start no playback until the user presses the Sound_Toggle in that session, because the browser autoplay policy forbids starting playback at load. In that case the first press of the Sound_Toggle in that session SHALL start playback and leave the Sound_Toggle in the on state, and later presses SHALL toggle normally.
+7. UNTIL the user first presses the Sound_Toggle in the session, THE Web_App SHALL create no audio element and SHALL issue no request for the Theme_Track.
+8. WHEN the user presses the Sound_Toggle and the Sound_Toggle is in the on state after the press (including the first press in a session that began with the on state stored in `localStorage`), THE Web_App SHALL load the Theme_Track from `audio/theme.mp3` relative to the page base and play it in a loop at a volume of 0.4.
+9. WHEN the user presses the Sound_Toggle to the off state (in a session that began with the on state stored in `localStorage`, only from the second press on), THE Web_App SHALL pause playback.
+10. IF the browser rejects playback or the Theme_Track fails to load after a press, THEN THE Web_App SHALL return the Sound_Toggle to the off state and SHALL show a non-modal status message that sound is unavailable.
+11. WHERE the Audio_Flag is false, THE Web_App SHALL hide the Sound_Toggle, SHALL create no audio element, SHALL issue no request for the Theme_Track and SHALL write no console error or warning about the Theme_Track.
+12. THE Web_App SHALL detect the Theme_Track only through the Audio_Flag and SHALL issue no probe request, including no HEAD request, to find it.
+13. WHILE the media query `prefers-reduced-motion: reduce` matches, THE Sound_Toggle SHALL work as when the media query does not match, and THE Motion toggle SHALL have no effect on sound.
+14. THE Web_App SHALL start no audio without a user press of the Sound_Toggle.
+15. THE Sound_Toggle SHALL cause no element of the page to flash.
+16. WHILE the device has no network connection and the Theme_Track is part of the loaded build, THE Web_App SHALL play the Theme_Track after a press of the Sound_Toggle.
+17. THE `.gitignore` file SHALL exclude `packages/web/public/audio/` and git SHALL track no file under that path.
+18. THE `packages/web/assets/ASSETS.md` file or the repository `README.md` SHALL state the Theme_Track path `packages/web/public/audio/theme.mp3`, that the file is not committed, that the Pages demo ships without it, and that the owner provides a file whose licence permits distribution before it is deployed.
+19. THE Pages_Workflow SHALL run without the Theme_Track present and SHALL deploy a build whose Audio_Flag is false.

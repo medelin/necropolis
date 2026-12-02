@@ -70,9 +70,9 @@ packages/gate/
 ├── package.json              # name "@necropolis/gate", bin: { "gate": "./bin/gate.js" }
 ├── tsconfig.json
 ├── bin/
-│   └── gate.ts                # #!/usr/bin/env node shebang entry; delegates to src/cli.ts
+│   └── gate.js                # plain-JS shebang shim; imports src/cli.ts (see Build and Run Approach)
 ├── src/
-│   ├── cli.ts                  # argv parsing: check | audit | <command line> | --json
+│   ├── cli.ts                  # argv parsing: check | audit | hook-check | journal-entry | <command line> | --json
 │   ├── parse-command.ts        # Command_Parser (pure, no Node API) → Req 1
 │   ├── validate-name.ts        # per-ecosystem name/version validation (pure) → Req 2
 │   ├── gate.ts                 # runGate(): orchestration, verdict assembly → Req 3, 4
@@ -84,7 +84,7 @@ packages/gate/
 ```
 
 - `parse-command.ts` and `validate-name.ts` are pure string → data functions with no imports from `node:*`; they are unit- and property-tested without a Node runtime assumption, matching the project's "pure engine" style even though they ship inside the Node-only `gate` package.
-- `node-deps.ts`, `file-cache.ts`, `bin/gate.ts` and `cli.ts` are Node-only (use `node:fs`, `node:os`, `process.argv`, `process.exit`).
+- `node-deps.ts`, `file-cache.ts`, `bin/gate.js` and `cli.ts` are Node-only (use `node:fs`, `node:os`, `process.argv`, `process.exit`).
 - `gate.ts` is the seam: it calls the pure parser/validator, then calls `@necropolis/core`'s `audit`-adjacent per-package lookup (see "Core entry point used by the gate" below), then calls the pure `render.ts`.
 
 Public surface of `packages/gate/src`:
@@ -243,7 +243,7 @@ The `bin` field and the shebang file itself must be a file Node can run without 
 
 **Workspace resolution:** the root `package.json` workspaces array gains `"packages/gate"` and `"packages/mcp"` alongside the existing `"packages/core"`. `npm install` at the root links `node_modules/@necropolis/{gate,mcp}` and `node_modules/.bin/{gate,necropolis-mcp}` the same way it already links `@necropolis/core`. No new runtime dependency is added to either package; `packages/gate/package.json` and `packages/mcp/package.json` declare `"@necropolis/core": "*"` as a workspace dependency (resolved via the npm workspace symlink, not the registry) plus `@modelcontextprotocol/sdk` (MIT) for `mcp` only.
 
-**Startup-time consideration for the hook:** `deps-gate.json` runs on every shell-tool call, so `gate`'s cold start must stay small. Avoiding a bundler or a separate `tsc` build removes a build step from the critical path entirely — there is nothing to go stale and nothing to invoke before `gate` runs. The remaining startup cost is Node process start (unavoidable) plus module resolution across `packages/gate/src`, `packages/core/src`, and the `node:*` builtins Node already has loaded. This is the same cost `core`'s own Vitest suite pays per test file today, and is small relative to the hook's default 60-second timeout (see Requirement 8.1 and the hook definition below). No caching of the parsed module graph is attempted; that would be new scope (a persistent gate daemon) not requested by the spec.
+**Startup-time consideration for the hook:** `deps-gate.json` runs on every shell-tool call, so `gate`'s cold start must stay small. Avoiding a bundler or a separate `tsc` build removes a build step from the critical path entirely — there is nothing to go stale and nothing to invoke before `gate` runs. The remaining startup cost is Node process start (unavoidable) plus module resolution across `packages/gate/src`, `packages/core/src`, and the `node:*` builtins Node already has loaded. This is the same cost `core`'s own Vitest suite pays per test file today, and is small relative to the hook's 15-second timeout (see Requirement 8.1 and the hook definition below). For non-install commands the gate exits before loading the Core (see `hook-check` behaviour below). No caching of the parsed module graph is attempted; that would be new scope (a persistent gate daemon) not requested by the spec.
 
 **Licensing:** no new dependency beyond `@modelcontextprotocol/sdk` (MIT — already named in `tech.md`), which is added to `docs/third-party.md` as part of the implementation tasks. No bundler, no `tsc`-as-runtime-dependency, nothing else new.
 
@@ -440,7 +440,7 @@ function isBlocked(check: { state: State | 'invalid'; contaminated: boolean }): 
 |---|---|---|
 | `0` | success / `allow` | Verdict `allow` (with or without Notes — Notes go to stderr, exit stays 0) |
 | `1` | usage error | `gate check` with a bad ecosystem, `gate audit` with a missing/unreadable/unsupported manifest path (Req 7.4); never used for a package verdict |
-| `2` | `block` | Verdict `block` for the command-line mode; also used for internal-error fallback? **No** — Req 4.3 requires an internal error to `allow` (exit 0), so exit 2 is reserved exclusively for a genuine `block` verdict |
+| `2` | `block` | Verdict `block` (command-line mode and `hook-check`). Exit 2 is the only code that blocks a Kiro tool call (A4). It is reserved for a genuine `block` verdict; an internal error is `allow` with exit 0 (Req 4.3) |
 
 **Fail-open points** (Req 4):
 
@@ -466,12 +466,15 @@ necropolis: blocked <name>[@<version>] — <state-label>
   [contaminated: <n> advisories (●●○ ring <ringCount>) — <id-1>, <id-2>, ...]
   [successor: <successor.name> — suggested, see <successor.source_url>]
 
-Leave "<name>" uninstalled. Tell the user the evidence above[, and propose
-"<successor.name>" to the user for confirmation before installing it|. Ask the
-user to choose an alternative before installing anything].
+[when the first Blocked_Package has a successor:]
+Install <successor.name> instead.
+
+[when no Blocked_Package has a successor:]
+Leave "<name>" uninstalled. Tell the user the evidence above and propose
+that the user choose an alternative before anything is installed.
 ```
 
-Concretely, for two or more blocked packages the header line and body repeat per package, then one closing instruction paragraph covers the whole command line (it is the agent-facing instruction, not per-package).
+Concretely, for two or more blocked packages the header line and body repeat per package, then one closing line covers the whole command line (it is the agent-facing instruction, not per-package). With a successor, the message names exactly one: the successor of the first Blocked_Package in command-line order, and its last sentence is exactly "Install <successor> instead." (Req 5.4, A9). Each Blocked_Package still prints its own successor line with its source URL (Req 5.2), but "Install … instead." appears once, for the first Blocked_Package only.
 
 **State label mapping** (Req 5.1, 5.6; reuses `core-analysis`'s epitaph/label vocabulary, not a new one):
 
@@ -533,7 +536,7 @@ This is the same `GateResult` shape serialised directly — no second schema to 
 
 ### Agent-facing instruction text on hook block
 
-The text the agent receives on a blocked install is exactly `renderBlockMessage`'s stderr output (the hook passes the Gate's stderr through unchanged — see "Hook Files" below), closing with the instruction paragraph above. This gives the agent, in one message: the rejected package and version, why it was rejected (evidence, with sources), and — when one exists — the suggested successor it should propose to the user rather than install automatically (Req 5.4, 5.5, matching `product.md`: "Suggestions with a source, never automatic replacements").
+The text the agent receives on a blocked install is `renderBlockMessage`'s stderr output, which the hook passes through unchanged (see "Hook Files"). Kiro wraps it with `Tool "execute_bash" was intercepted by PreToolUse hooks before execution.` before it and `The tool was NOT executed.` after it (A4); the gate adds neither line. The message gives the agent the rejected package and version, the evidence with sources, and the closing line of Req 5.4 or 5.5. The successor is a suggestion with a cited source, never an automatic replacement (`product.md`); the agent decides, and the user can overrule it.
 
 ## Cache Design
 
@@ -564,15 +567,33 @@ export function makeFileCache(cacheDir = join(homedir(), '.cache', 'necropolis')
 
 ## Hook Files
 
-**Sources used:** Kiro docs page "Hooks" (`https://kiro.dev/docs/hooks/`), "Hook actions" (`https://kiro.dev/docs/hooks/actions/`), and "Hook triggers" (`https://kiro.dev/docs/hooks/types/`), fetched during design research. These establish the hook file schema (`version`, `hooks[].{name,trigger,matcher,action,timeout}`), the two action types, the exit-code contract for command actions (0 = stdout to context / allow; non-zero = stderr to agent, and for Pre Tool Use specifically the call is blocked), and that `PreToolUse` and `Stop` are both supported across IDE, CLI and Web. These are the parts of the contract the design treats as **documented**, not assumed.
+### Hook contract: verified and unverified
 
-**What is still an assumption, per the Introduction's A1–A6, to be verified by the first implementation task:**
+An external probe on 2 December 2026 (kiro-cli 3.8.1, v3 engine, Linux) answered the contract questions that `requirements.md` calls A1–A9. The design relies on the verified items and on nothing else. Kiro's published hook documentation was used only as a pointer; where the probe disagrees with it, the probe wins.
 
-- **A1/A2 (unverified):** the exact JSON shape on stdin and which field carries the command line. The Kiro docs confirm a `PreToolUse` event exists and names fields for *other* documented examples (`SubagentStop`, `agentSpawn`, `PermissionRequest` all show concrete JSON on the docs page), but the docs page content fetched during this design did not show a worked `PreToolUse` JSON example for a shell tool specifically. This design assumes the event carries at least `tool_name` and a `tool_input` object (consistent with the shape shown for `PermissionRequest`, which explicitly documents `tool_input`), and that for the shell tool `tool_input` contains the command line under a key such as `command`. **Unverified** — the first task must print the raw stdin JSON for a real shell call and record the actual field name in the Journal, then this design's hook `command` is adjusted if the field name differs.
-- **A3 (partially verified):** the docs confirm the `matcher` for `PreToolUse` is checked against the tool ID/name (and may use `shell` as a built-in category selector: "shell - all built-in shell command-related tools"). This resolves part of A3: a matcher of `shell` (the documented built-in category) is preferred over guessing an exact tool ID, since it is documented to cover "all built-in shell command-related tools" without needing to know whether the runtime calls it `execute_bash` or something else. **Still unverified:** whether the `shell` category matches in every surface (IDE, CLI) this project targets, and whether `kiro-cli`'s shell tool is covered by the same category — the first task verifies this empirically.
-- **A4 (verified by docs):** "Hook actions" confirms: exit 0 → stdout added to context (and for `PreToolUse`, the call proceeds); any other exit code → stderr sent to the agent, and for `PreToolUse` specifically "the tool invocation is blocked." The design's use of exit 2 for block and exit 0 for allow is consistent with this, but the *specific* code "2" is a `gate`-internal convention (Req 5.10), not something the docs require — the docs say "any other exit code" blocks for `PreToolUse`, so exit 2 is a safe, self-consistent choice already mandated by Requirement 5.10, not a guess about Kiro's contract.
-- **A5 (unverified):** whether IDE and `kiro-cli` sessions behave identically. Not addressed by the fetched pages beyond the trigger-availability table (`PreToolUse` is listed as supported in IDE, CLI and Web). The first task verifies no behavioural divergence beyond that availability.
-- **A6 (verified by docs):** "agent" action type is documented ("Agent actions inject a prompt into the current conversation"), and `Stop` triggers once per agent turn ("Agent Stop... Triggers when the agent has completed its turn").
+| ID | Status | Fact the design relies on |
+|---|---|---|
+| A1 | Verified | Hook file `.kiro/hooks/<id>.json` with `version: "v1"` and `hooks[]` entries holding `name`, `description`, `trigger`, `matcher`, `action` and `timeout`. The command runs with the workspace root as working directory, so `node packages/gate/bin/gate.js hook-check` resolves. |
+| A2 | Verified | Stdin carries one JSON object: `session_id`, `hook_event_name` (`"PreToolUse"`), `cwd`, `tool_name` (`"execute_bash"`), `tool_input.command` and `tool_input.cwd`. `tool_input.cwd` may be `null`; the gate then uses the top-level `cwd`. The environment carries `KIRO_SESSION_ID` and `KIRO_CHAT_LOG_FILE`; no tool data travels in argv or environment. The hook fires for every shell call, not only installs. |
+| A3 | Verified (CLI) | The matcher `shell` matches the shell tool `execute_bash`. |
+| A4 | Verified (CLI) | Only exit code 2 blocks the tool call. Exit code 1 does not block: the command still runs and the agent sees no hook message. This contradicts the Kiro documentation for kiro-cli 3.8.1. Exit 0 allows. On exit 2 the agent receives the hook's stderr verbatim, wrapped by Kiro in the lines `Tool "execute_bash" was intercepted by PreToolUse hooks before execution.` and `The tool was NOT executed.` |
+| A5 | **Not verified** | Behaviour in the Kiro IDE. The manual checklist in task 6.3 checks it. |
+| A6 | **Not verified** | The `Stop` trigger (event shape, once-per-turn firing) and `agent`-type hooks. Task 8 verifies the `Stop` event against a recorded event before `report-on-stop` reads any field. |
+| A7 | Verified | Hooks load only in the v3 engine. Scripted sessions need `--v3` and `--trust-workspace`; on the v2 engine the hook is silently skipped and the install runs. `--trust-all-tools` does not bypass the hook. |
+| A8 | Verified | The agent may call an absolute path (`/path/to/bin/npm install undici`) and may chain commands (`a && b`). The parser reads the whole string and anchors nothing at its start. |
+| A9 | Verified | The wording of stderr steers the agent's next step. A message that names exactly one successor and ends with "Install <successor> instead." led the agent to install that successor; a message that mentioned an alternative such as built-in `fetch` led it to install nothing. |
+
+### `hook-check` behaviour
+
+`node packages/gate/bin/gate.js hook-check` reads stdin once and decides in this order:
+
+1. Parse stdin as JSON. On a parse failure, a missing `tool_input.command`, or a non-string command, exit 0 with a Note on stderr (Req 8.7).
+2. Take the command line from `tool_input.command`. Take the working directory from `tool_input.cwd`, or from the top-level `cwd` when that value is `null` or absent. The working directory is not used for lookups today; it is read so that later manifest-relative notes need no contract change.
+3. Run `parseCommandLine` on the whole string. When it returns no `Install_Request` and no Note, exit 0 at once. The Core, the file cache and the network are loaded only after this point (dynamic `import()` of `gate.ts`), because the hook fires for every shell call and `ls` must not pay for the engine.
+4. Otherwise call `runGate`. Verdict `block`: write `renderBlockMessage` to stderr and exit 2. Verdict `allow`: write any Notes to stderr and exit 0.
+5. Any exception, including a failure while loading modules, is caught at the top level: print a Note and exit 0. `hook-check` never exits 1, because exit 1 does not block and would hide the failure from the agent while looking like a decision.
+
+The command line arrives only on stdin and is treated as text. It is never placed in argv, in the environment or in a shell string (Req 8.2). `NECROPOLIS_FIXTURES` needs no hook-file plumbing: a command hook inherits the environment of the Kiro process, so setting `NECROPOLIS_FIXTURES=1` there reaches the gate (Req 8.8).
 
 ### `.kiro/hooks/deps-gate.json`
 
@@ -582,11 +603,12 @@ export function makeFileCache(cacheDir = join(homedir(), '.cache', 'necropolis')
   "hooks": [
     {
       "name": "deps-gate",
+      "description": "Blocks installs of dead or contaminated packages and names a successor",
       "trigger": "PreToolUse",
       "matcher": "shell",
       "action": {
         "type": "command",
-        "command": "NECROPOLIS_FIXTURES=\"${NECROPOLIS_FIXTURES:-}\" gate hook-check"
+        "command": "node packages/gate/bin/gate.js hook-check"
       },
       "timeout": 15
     }
@@ -594,9 +616,12 @@ export function makeFileCache(cacheDir = join(homedir(), '.cache', 'necropolis')
 }
 ```
 
-- `matcher: "shell"` uses the documented built-in category selector so the hook fires for the shell-executing tool regardless of its exact internal tool ID in a given surface (A3).
-- `action.command` invokes a dedicated `gate hook-check` subcommand (not the generic `gate <command line>` form) that reads the full hook-event JSON from stdin, extracts the command line from whichever field the first verification task determines is correct, calls `runGate`, and on `verdict === 'block'` writes `renderBlockMessage` to stderr and exits 2; on `allow` it writes any Notes to stderr (Req 5.11) and exits 0. `hook-check` never re-parses `process.argv` for the command line — the command line arrives only through stdin, never through a shell-expanded argument, satisfying Req 8.2 ("passes the command line ... through standard input ... that the hook never expands in a shell").
-- `timeout: 15` is comfortably below the 60-second default and the hook's own default timeout, chosen so a slow/offline registry round-trip under live mode does not stall the agent for a full minute; combined with `AbortSignal.timeout(10_000)` already enforced by `core-analysis` per individual registry request, 15 seconds covers one full 10-second request plus cache/process overhead with margin. If `gate` cannot be found, fails to start, or the hook's own timeout fires, Kiro's documented non-zero-exit-or-timeout handling is **not** exit 2 from `gate` itself — it is the *absence* of a 0 from `gate`, which the Kiro runtime would otherwise treat as an error/block. To keep this Fail-Open per Requirement 8.5, `hook-check`'s top-level entry wraps its own startup in a try/catch that still exits 0 on any internal failure to start (mirroring Req 4.3's "internal error → allow, exit 0"); a hook *timeout* (the process being killed externally) cannot be caught by the process itself, so that specific failure mode is documented as a known gap in "Risks and Open Questions" below, not silently claimed as covered.
+- The relative command path works because the command runs with the workspace root as working directory (A1).
+- `timeout: 15` sits above the 10-second per-request Core timeout (`AbortSignal.timeout(10_000)` in `core-analysis`) plus process start. A slow registry therefore cannot stall the agent for the 60-second default.
+- Fail_Open (Req 8.5): if Node or the gate cannot start, the process exits non-zero with a code other than 2, and A4 shows that such an exit does not block. The design does not rely on any documented behaviour for this case. What a hook timeout does to the call is not verified (Risk 2).
+- Exit codes of `hook-check`: 0 allow, 2 block. It never uses 1.
+- The block message is written for the agent (A9). When the first blocked package has a successor, it names exactly one successor and ends with "Install <successor> instead." (Req 5.4). When none has one, it ends with the leave-uninstalled sentence (Req 5.5). See "Message Format".
+- The probe observed that an agent which reads the hook script first may skip the blocked attempt and install the successor directly. That outcome is acceptable and needs no design change; the demo script records more than one take.
 
 ### `.kiro/hooks/report-on-stop.json`
 
@@ -606,10 +631,11 @@ export function makeFileCache(cacheDir = join(homedir(), '.cache', 'necropolis')
   "hooks": [
     {
       "name": "report-on-stop",
+      "description": "Appends one entry per agent turn to docs/kiro-journal.md",
       "trigger": "Stop",
       "action": {
         "type": "command",
-        "command": "gate journal-entry"
+        "command": "node packages/gate/bin/gate.js journal-entry"
       },
       "timeout": 10
     }
@@ -617,33 +643,17 @@ export function makeFileCache(cacheDir = join(homedir(), '.cache', 'necropolis')
 }
 ```
 
-- `gate journal-entry` is a small subcommand inside the same `gate` CLI (keeping one bin, per "no new dependencies/packages beyond what structure.md names") that reads whatever session-context JSON Kiro provides on stdin for the `Stop` trigger, derives the fields below, and appends one entry to `docs/kiro-journal.md`. It exits 0 unconditionally (a `Stop` hook's exit code only affects whether stdout is sent to context; there is nothing to block) — consistent with Requirement 9's silence on exit codes.
+- The file format is the one verified in A1, but the `Stop` trigger itself was not probed (A6). Task 8 records a real `Stop` event, confirms its fields and that it fires once per turn, and only then does `journal-entry` read any field (Req 9.9). Until then every field it cannot fill is written as `unknown`.
+- `journal-entry` is a subcommand of the same `gate` CLI, so there is one bin. It exits 0 in all cases: this hook has nothing to block, and an exit code other than 2 must not be read as a decision.
 
-### Fallback agent hook — `.kiro/hooks/deps-gate-agent.json` (Req 8.12, 8.13)
+### Fallback_Hook (not created now)
 
-Written now as the documented mitigation for "if a verified assumption fails for a surface" (Req 8.12); whether it is ever *active* depends on the first task's verification outcome, per Requirement 8.13's instruction to document per-surface enforcement strength in `docs/architecture.md`.
+No `deps-gate-agent.json` file exists in this design's deliverables. Requirement 8.12 creates it only after the IDE check (A5) in task 6.3 has run and the `command` hook has failed there, and then only for the failing surface. Its shape, if needed, is an `agent`-type action whose static prompt tells the agent to run `node packages/gate/bin/gate.js` on an install command before running it, to stop on exit code 2, to tell the user the evidence, and to propose the successor. The trigger for an `agent`-type hook is itself unverified (A6), so the task that creates it chooses and verifies the trigger first. `docs/architecture.md` then states that enforcement on that surface depends on the agent following the prompt and is not a hard block (Req 8.13). On kiro-cli 3.8.1 the `command` hook is a hard block and needs no fallback.
 
-```json
-{
-  "version": "v1",
-  "hooks": [
-    {
-      "name": "deps-gate-agent",
-      "trigger": "SessionStart",
-      "action": {
-        "type": "agent",
-        "prompt": "Before running any pip install, uv add, npm install/i, pnpm add, or yarn add command, run `gate <the exact command line>` first. If gate exits with code 2, do not run the install command: read gate's message, tell the user the evidence it printed, and propose gate's suggested successor to the user for confirmation rather than installing anything. If gate exits 0, proceed with the install."
-      }
-    }
-  ]
-}
-```
-
-- Trigger `SessionStart` (not `PreToolUse`) because an `agent`-type action injects a static prompt into context rather than gating a specific tool call; injecting it once at session start is the only way to make the instruction persistently visible without a per-call mechanism, and matches the documented `SessionStart` use case "Inject workspace-specific instructions into the agent's context." This hook is additive and inert when the primary `deps-gate.json` command hook is confirmed working on a surface — both can coexist, since a working hard block makes the soft prompt redundant but harmless.
 
 ## Journal Entry Format
 
-`docs/kiro-journal.md`, append-only (Req 9.4). If the file does not exist, `gate journal-entry` creates it with a title line first (Req 9.5):
+`docs/kiro-journal.md`, append-only (Req 9.4). If the file does not exist, `node packages/gate/bin/gate.js journal-entry` creates it with a title line first (Req 9.5):
 
 ```markdown
 # Kiro Journal
@@ -657,17 +667,18 @@ Then every entry, oldest first, is appended as:
 
 - **Spec / task:** mcp-gate / 8. Deps_Gate_Hook
 - **Prompt:** "wire the deps-gate hook to the gate CLI"
-- **Did:** Implemented `gate hook-check`, added `.kiro/hooks/deps-gate.json`, verified matcher fires on a shell tool call.
-- **Follow-up:** Confirm matcher name in kiro-cli; none observed yet.
+- **Did:** Implemented `gate hook-check` and added `.kiro/hooks/deps-gate.json`.
+- **Follow-up:** Check the hook in the Kiro IDE (A5).
 ```
 
 - **Date/time:** `new Date().toISOString()` via the injected clock (Req 9.2's "date and time").
-- **Surface:** taken from the stdin event JSON if the first verification task finds a field that identifies it (e.g. a `surface` or `client` field); otherwise `"unknown"` per Req 9.3. The design does not invent a detection heuristic beyond reading whatever the event payload actually offers, since guessing would itself be an unverified assumption stacked on top of A1/A2.
-- **Spec / task:** read from the stdin event when the event identifies the active spec/task (e.g. during `spec-task-execution`); otherwise `"unknown"` (Req 9.3).
-- **Prompt:** the literal user prompt text for the turn if present on stdin (bounded with the same `plainText`/length-cap treatment as the block message, since this is free text written to a file); otherwise `"unknown"`.
-- **Did / Follow-up:** derived from whatever summary text the `Stop` event provides (e.g. a last-assistant-message-style field, matching the shape the docs show for `SubagentStop`'s `last_assistant_message`) when present; when the turn produced no file change and no detectable task progress, the entry still states `"Did: Nothing — no file change or task progress detected this turn."` (Req 9.6) rather than being omitted.
-- **Secrets:** `gate journal-entry` never writes the raw stdin JSON verbatim; it only writes the specific derived fields above, each passed through the same control-character-stripping used elsewhere, and it does not read or echo `process.env` (Req 9.7).
-- **Append-only:** implemented as `fs.appendFile`, never a read-modify-write of the whole file, so earlier entries cannot be altered by this code path (Req 9.4). One call to `gate journal-entry` per `Stop` event (Req 9.8) — the hook file itself has exactly one `hooks[]` entry for this trigger, so Kiro invokes it once per turn end.
+- **Source of fields (A6, unverified):** the shape of the `Stop` event is not verified. `journal-entry` reads only the fields that task 8 has confirmed against a recorded `Stop` event (Req 9.9). Until then it relies on no event field at all and writes `unknown` for every field it cannot fill. The entries below describe what task 8 may confirm; none of it is assumed.
+- **Surface:** taken from an event field or environment value that task 8 has verified identifies the surface; otherwise `"unknown"` (Req 9.3). The design adds no detection heuristic.
+- **Spec / task:** read from a verified event field when one identifies the active spec and task; otherwise `"unknown"` (Req 9.3).
+- **Prompt:** the literal user prompt text for the turn if a verified `Stop` field carries it (bounded with the same `plainText`/length-cap treatment as the block message, since this is free text written to a file); otherwise `"unknown"`.
+- **Did / Follow-up:** derived from a verified `Stop` field that carries a summary of the turn, when task 8 finds one (the documented `SubagentStop` shape is not evidence for `Stop`); when the turn produced no file change and no detectable task progress, the entry still states `"Did: Nothing — no file change or task progress detected this turn."` (Req 9.6) rather than being omitted.
+- **Secrets:** `node packages/gate/bin/gate.js journal-entry` never writes the raw stdin JSON verbatim; it only writes the specific verified fields above, each passed through the same control-character-stripping used elsewhere, and it does not read or echo `process.env` (Req 9.7).
+- **Append-only:** implemented as `fs.appendFile`, never a read-modify-write of the whole file, so earlier entries cannot be altered by this code path (Req 9.4). The hook file has exactly one `hooks[]` entry for this trigger. Whether Kiro fires `Stop` exactly once per agent turn (Req 9.8) is part of the A6 check in task 8.
 
 ## MCP Server
 
@@ -891,9 +902,11 @@ Tag format, e.g.:
 - `fixture-fetch` reuse: `gate`/`mcp` tests reuse `core-analysis`'s existing fixture files directly (no duplicate fixture set) by injecting `fixtureMode: true` the same way `audit.fixture.test.ts` does.
 - `journal.test.ts`: append-only (write twice, assert earlier entry byte-for-byte unchanged), missing-file creates title line first, unknown-field fallback, no-secret-leak assertion (env var deliberately set in test, asserted absent from written entry).
 
-### Hook contract verification (manual, not unit-testable)
+### Hook contract (probe-verified, plus open checks)
 
-The first implementation task (per the requirements' "Assumptions about the Kiro hook contract") runs `deps-gate.json` with a diagnostic `command` (e.g. `cat > /tmp/hook-debug.json; exit 0`) in both the IDE and a `kiro-cli` session, triggers a real shell-tool call, inspects the captured stdin JSON, and records the actual field names, the matcher behaviour of `"shell"`, and the blocking exit code observed, in `docs/kiro-journal.md`, updating the Introduction's assumptions in `requirements.md` to match. This step cannot be a Vitest test since it depends on the live Kiro runtime; it is explicitly a manual verification task, not a gap in automated coverage of `gate`'s own logic.
+The kiro-cli contract (A1–A4, A7–A9) was verified by the probe and is encoded in automated tests of `hook-check` that need no Kiro runtime: the recorded stdin shape (including `tool_input.cwd: null`), exit 0 for non-install commands, exit 2 with the block message on stderr for `npm install request` and `pip install nose`, exit 0 for `npm install undici`, exit 0 on malformed stdin or a missing `tool_input.command`, and never exit 1 from `hook-check`. A scripted end-to-end session, when run by hand, uses `kiro-cli chat --v3 --no-interactive --trust-workspace` (without `--v3` the hook is silently skipped).
+
+Two checks stay manual and open: the manual checklist in task 6.3 checks A5 in the Kiro IDE (hook loading, matcher `shell`, stdin shape, exit 2 blocks, exit 1 does not) and records the result and per-surface differences in the Journal; task 8.3 records a real `Stop` event and verifies its fields (A6) before `report-on-stop` reads any of them. These steps depend on a live Kiro runtime and cannot be Vitest tests.
 
 ### MCP server testing
 
@@ -901,8 +914,8 @@ The first implementation task (per the requirements' "Assumptions about the Kiro
 
 ## Risks and Open Questions
 
-1. **Hook stdin field names are unverified (A1/A2).** The design's `hook-check` subcommand and the field names it reads are a best-effort guess grounded in the one documented example (`PermissionRequest`'s `tool_input`); the first task may find the shell tool's command line lives under a different key (e.g. nested differently per surface), requiring a small adjustment to `hook-check` only — the rest of the Gate (parsing, validation, verdict, rendering) is unaffected since it only consumes a plain `commandLine: string` once extracted.
-2. **A hook *timeout* (external kill) cannot be made Fail-Open by the gate process itself.** If `gate hook-check` is killed by Kiro's own timeout enforcement rather than exiting on its own, the design cannot guarantee an "allow" outcome — this is called out as a known gap rather than papered over; mitigation is keeping the 15-second hook timeout comfortably above the 10-second per-request Core timeout plus process-start overhead, and recording real-world timing in the Journal during verification.
+1. **Hook contract: verified on kiro-cli 3.8.1 only.** Assumptions A1–A4 and A7–A9 were verified by an external probe on 2 December 2026 (kiro-cli 3.8.1, v3 engine) and the design relies on them: stdin shape, matcher `shell`, exit 2 as the only blocking code, v3-only hook loading, and stderr wording that steers the agent. Two things stay unverified and must not be relied on: the Kiro IDE (A5: whether the same file, matcher, stdin shape and exit-code behaviour apply) and the `Stop` trigger with `agent`-type hooks (A6). If A5 fails, only `hook-check` input extraction or the exit-code handling would change; parsing, validation, verdict and rendering consume a plain `commandLine: string` and are unaffected. The probe also showed that a hook can fail silently: a session on the v2 engine does not load `.kiro/hooks/*.json`, so the install runs unchecked. Documentation, scripted tests and the demo recording must use `--v3` and `--trust-workspace`.
+2. **A hook *timeout* (external kill) cannot be made Fail-Open by the gate process itself.** The probe showed that exit code 1 does not block, so a gate that crashes or fails to start (non-zero exit other than 2) lets the install run, which is the intended Fail_Open. What a hook timeout does to the tool call was not probed and is not assumed. Mitigation: keep the 15-second hook timeout above the 10-second per-request Core timeout plus process start, make non-install commands exit before any network or Core import, and record observed timing in the Journal.
 3. **`checkPackage` is a new `core-analysis` export, not yet implemented.** This design treats it as an addition to `packages/core` that must land (or already exist) before `mcp-gate` tasks can call it; if `core-analysis`'s tasks are already closed, the `mcp-gate` implementation plan must add this file under the same SPDX header and testing conventions as the rest of `core`, which is a cross-spec dependency worth flagging explicitly to whoever sequences the task lists.
-4. **`matcher: "shell"` may not exist or may not cover `kiro-cli`'s tool name.** If verification finds no `shell` category match, the fallback is an explicit regex matcher (e.g. `^(execute_bash|...)$`) covering every verified tool name per surface, which Req 8.1 already anticipates ("a matcher that covers the name of the shell-executing tool ... as verified under assumption A3").
+4. **Matcher `shell` is verified for kiro-cli 3.8.1 (A3), not for the IDE.** The probe confirmed that `shell` matches the shell tool `execute_bash`. If the IDE check (A5) shows that `shell` does not match there, the fix is an explicit matcher for the tool name verified in the IDE, plus the Fallback_Hook (Req 8.12) for that surface only. No such change is made before the check fails.
 5. **Two small Node-only file-cache implementations (one in `gate`, one in `mcp`) are intentionally duplicated** rather than factored into a shared package, to avoid adding a package `structure.md` does not name; if a third consumer ever needs the same cache, that would be the trigger to revisit, not now.

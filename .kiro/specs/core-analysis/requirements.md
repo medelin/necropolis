@@ -189,7 +189,7 @@ The `core-analysis` feature is the pure engine that powers Necropolis. It runs u
 #### Acceptance Criteria
 
 1. THE Safe_URL_Helper SHALL reject any input that is empty or contains whitespace or control characters, parse the input with the standard `URL` class, accept only the `https:` and `http:` protocols, and return the canonical `href`; for every other input THE Safe_URL_Helper SHALL return `undefined`, and THE Safe_URL_Helper SHALL use no Node-only or DOM-only API beyond `URL`.
-2. THE Safe_URL_Helper SHALL reject `javascript:`, `data:`, `ftp:`, `file:`, `git+https:`, `git+ssh:`, `git:` and scheme-relative (`//host`) input.
+2. THE Safe_URL_Helper SHALL reject every input whose scheme is not `https:` or `http:`, including `javascript:`, `data:`, `ftp:`, `file:`, `git+https:`, `git+ssh:` and `git:`, and SHALL reject scheme-relative (`//host`) input.
 3. WHEN the npm_Client reads a repository URL, THE npm_Client SHALL keep normalising the `github:owner/repo` and `owner/repo` shorthands to an https GitHub URL, and SHALL pass every result, normalised or not, through the Safe_URL_Helper, dropping the URL (leaving `repositoryUrl` undefined) when the Safe_URL_Helper rejects it.
 4. WHEN the PyPI_Client reads a repository URL from `project_urls` (Repository, Source Code, Source) or `home_page`, THE PyPI_Client SHALL pass each candidate through the Safe_URL_Helper in that preference order and use the first accepted one, or leave `repositoryUrl` undefined.
 5. WHEN a successor entry is read from `data/successors.json`, THE Core SHALL pass its `source_url` through the Safe_URL_Helper and SHALL drop the entry when the Safe_URL_Helper rejects it.
@@ -199,4 +199,10 @@ The `core-analysis` feature is the pure engine that powers Necropolis. It runs u
 9. THE Report_Renderer SHALL escape pipes, backticks, square brackets and angle brackets in registry-supplied text used as link text or table cell content, SHALL replace carriage returns, line feeds and other control characters with spaces, and SHALL replace backticks with apostrophes in package names written inside inline code, so that no name can break a table row, open a link or inject an HTML tag.
 10. THE Report_Renderer SHALL keep its output safe against Markdown injection from manifest-supplied and registry-supplied strings: WHEN the Report_Renderer writes any such string into a table cell, link text, inline code or link target, THE Report_Renderer SHALL escape the backslash character first and then the other Markdown-significant characters, so that no backslash can cancel an escape, no string can change a table's column count, and no raw injected Markdown, HTML or control characters appear in the output.
 
-Note: because the Safe_URL_Helper rejects `git+https:`, `git+ssh:` and `git:`, npm repository URLs using those schemes are not kept as `repositoryUrl`.
+Note on npm repository forms (owner ruling of 2 Dec 2026), stated as additional npm_Client behaviour that applies together with criterion 3:
+
+- WHEN an npm `repository` value has the form `git+https://…`, `git+ssh://git@host/owner/repo(.git)` or `git://host/owner/repo(.git)`, THE npm_Client SHALL map the value to an `https://` URL by removing the `git+` prefix, replacing the scheme with `https`, removing any user-info, and removing a trailing `.git`.
+- WHEN an npm `repository` value has the scp-like form `git@host:owner/repo.git`, THE npm_Client SHALL map the value to `https://host/owner/repo`. This form is included because it carries no scheme to confuse with a port and the mapping is deterministic; the form is recognised only when the value contains no `://` and begins with `git@`.
+- THE npm_Client SHALL pass every mapped URL through the Safe_URL_Helper and SHALL use the result as `repositoryUrl` only when the Safe_URL_Helper accepts it.
+- IF an npm `repository` value cannot be mapped to a valid `http:` or `https:` URL, THEN THE npm_Client SHALL leave `repositoryUrl` undefined.
+- THE Core SHALL NOT output a URL with a scheme other than `http:` or `https:` in any result, evidence item or report.

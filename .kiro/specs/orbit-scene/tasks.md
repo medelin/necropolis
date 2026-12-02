@@ -7,7 +7,8 @@ Build the Necropolis web page in the npm workspace package `packages/web` (Vite,
 1. Task 1 gives the thinnest end-to-end slice: the bundled sample audited in the browser and shown as a plain table. Steering is aligned and the core prerequisites are in place.
 2. Task 2 publishes that slice on GitHub Pages.
 3. Tasks 3 to 12 add live mode, the scene (layout, shapes, rings), the view toggle and summary, the Ship's log, the accessibility and motion pass, and the Markdown export.
-4. Task 13 holds the optional extras.
+4. Task 13 adds the optional Sound toggle (a git-ignored theme file, off by default).
+5. Task 14 holds the optional extras.
 
 Conventions for every task:
 
@@ -16,15 +17,15 @@ Conventions for every task:
 - `safeLink` (links) and the `el`/`svgEl`/text helpers in `src/dom.ts` (all registry text) are the only way registry-derived data reaches the DOM. `innerHTML`, `outerHTML`, `insertAdjacentHTML`, `document.write` and `DOMParser` are banned in `packages/web/src`.
 - Each task ends with `npm test` (root script, runs all workspaces) and `npm run build` (web build) passing.
 - Dependencies are limited to MIT, ISC, BSD and Apache-2.0 licences and are listed in `docs/third-party.md`.
-- Sub-tasks marked `*` are optional. Tests for the security properties (Property 7 and 8, the static check), Property 1, Property 2, Property 3 and Property 5 are not optional.
+- Sub-tasks marked `*` are optional. Tests for the security properties (Property 7 and 8, the static check), Property 1, Property 2, Property 3, Property 5 and Property 9 (including the "nothing loads before the press" and "no audio tracked by git" checks) are not optional.
 
 ## Tasks
 
 - [ ] 1. End-to-end slice: sample audit shown as a plain table
   - [ ] 1.1 Align steering files and `.gitignore` with `packages/web`
-    - `.kiro/steering/structure.md`: replace the `web/` line with `packages/web/  index.html, src/, styles/, assets/ (fonts/, audio/, img/, ASSETS.md)`, name `packages/web` alongside `mcp` and `gate` in the import-rules sentence, and change the asset-rules path `web/assets/ASSETS.md` to `packages/web/assets/ASSETS.md`
+    - `.kiro/steering/structure.md`: replace the `web/` line with `packages/web/  index.html, src/, styles/, assets/ (fonts/, img/, ASSETS.md), public/ (audio/, git-ignored)`, name `packages/web` alongside `mcp` and `gate` in the import-rules sentence, and change the asset-rules path `web/assets/ASSETS.md` to `packages/web/assets/ASSETS.md`
     - `.kiro/steering/design-system.md`: change only the front matter `fileMatchPattern` from `web/**` to `packages/web/**`; leave the body unchanged
-    - `.gitignore`: add an explicit `packages/web/dist` line; confirm no line ignores `.kiro` or a subfolder
+    - `.gitignore`: add an explicit `packages/web/dist` line and an explicit `packages/web/public/audio/` line; confirm no line ignores `.kiro` or a subfolder
     - Do this before any file is created under `packages/web`
     - _Requirements: 1.4, 1.5, 1.6, 1.7_
 
@@ -260,8 +261,7 @@ Conventions for every task:
   - [ ] 10.2 Implement motion control and the CSS animations
     - `src/motion.ts`: Motion toggle with `aria-pressed`, stored in `localStorage`; `prefers-reduced-motion: reduce` forces motion off whatever the toggle says; when off, every animation stops and objects show their final state
     - `styles/motion.css`: CSS-only animations with the design-system durations (fleet lights 2.4 s, engines 3 s, drifting hull plus or minus 6 degrees 40 s, debris 30 s, contamination rings 3.6 s), gated by the `--motion` custom property
-    - No sound control and no audio file anywhere in the page
-    - _Requirements: 14.1, 14.2, 14.3, 14.4, 14.5, 14.8_
+    - _Requirements: 14.1, 14.2, 14.3, 14.4, 14.5_
 
   - [ ]* 10.3 Write property test for keyboard completeness
     - **Property 6: Keyboard completeness**
@@ -275,9 +275,9 @@ Conventions for every task:
     - _Requirements: 13.7, 13.8, 14.1, 15.5, 15.7_
 
   - [ ]* 10.5 Write unit tests for motion and arrow navigation
-    - Toggle off stops animations and persists; reduced-motion overrides an "on" toggle; arrow keys move within and between bands; no audio element or sound control exists
+    - Toggle off stops animations and persists; reduced-motion overrides an "on" toggle; arrow keys move within and between bands
     - File: `packages/web/src/motion.test.ts`
-    - _Requirements: 13.4, 14.2–14.5, 14.8_
+    - _Requirements: 13.4, 14.2–14.5_
 
 - [ ] 11. Checkpoint - Ensure all tests pass
   - Run `npm test` and `npm run build`. Ensure all tests pass, ask the user if questions arise.
@@ -296,25 +296,47 @@ Conventions for every task:
     - File: `packages/web/src/report.test.ts`
     - _Requirements: 12.1–12.6, 18.6_
 
-- [ ] 13. Optional extras
-  - [ ]* 13.1 Add sortable Manifest columns
+- [ ] 13. Sound toggle (optional theme track, git-ignored file)
+  - [ ] 13.1 Implement the Audio_Flag, the Sound_Toggle and its styles
+    - `packages/web/vite.config.ts`: export the config as a function of a base directory; compute `existsSync(resolve(baseDir, 'public/audio/theme.mp3'))` and inject it with `define: { __NECROPOLIS_AUDIO__: JSON.stringify(exists) }`; no `import.meta.glob`, no runtime probe
+    - `packages/web/src/env.d.ts`: `declare const __NECROPOLIS_AUDIO__: boolean`
+    - `packages/web/src/sound.ts`: `mountSoundToggle(header, deps)` as in the design. With the flag false it returns `undefined`, adds nothing to the DOM, creates no audio element, makes no request and writes no console message. With the flag true it adds a native `<button type="button">` with the text "Sound" and `aria-pressed`, state key `localStorage['necropolis.sound']` (`"on"` / `"off"`, absent means off, storage errors tolerated), a stored `"on"` renders pressed but starts nothing, the audio element is created only inside the press handler from `new URL('audio/theme.mp3', baseURI)` with `loop = true` and `volume = 0.4`, an off press pauses, and a `play()` rejection or `error` event returns the toggle to off, stores `"off"` and calls `announce("Sound is unavailable.")` (non-modal status region). The module imports nothing from `motion.ts` and does not read `prefers-reduced-motion`
+    - `src/app.ts`, `index.html`, `styles/layout.css`, `styles/a11y.css`: mount the toggle in the header from `__NECROPOLIS_AUDIO__` only, reuse the non-modal status region, use the shared 3 px `--running` focus ring, and add no animation to the control; the header still fits at 1280 px and 390 px
+    - _Requirements: 19.1, 19.2, 19.3, 19.4, 19.5, 19.6, 19.7, 19.8, 19.9, 19.10, 19.11, 19.12, 19.13, 19.14, 19.15, 19.16, 10.5_
+
+  - [ ] 13.2 Keep the audio file out of the repository and document the path
+    - `.gitignore`: verify that the line `packages/web/public/audio/` exists (added in task 1.1); change nothing else, and do not ignore `.kiro` or any subfolder
+    - `packages/web/assets/ASSETS.md` and the root `README.md`: state the path `packages/web/public/audio/theme.mp3`, that the file is never committed, that the Pages demo ships without audio, and that the owner supplies a file whose licence permits distribution before it is deployed; add an `ASSETS.md` entry for the file only if such a file is ever added
+    - Do not add any audio file to the repository
+    - _Requirements: 19.17, 19.18, 19.19, 1.7_
+
+  - [ ] 13.3 Write the sound tests
+    - **Property 9: Sound is user-initiated and independent of motion**
+    - `packages/web/src/sound.test.ts` with a stub `createAudio`, a stub storage and a `fetch` that fails the test when called. Cases: flag false gives no control, no `createAudio` call and no console output; flag true gives the control named "Sound" with `aria-pressed="false"` on empty storage; after mount (including with a stored `"on"`) `createAudio` and `fetch` were not called and no probe request was made; the first press creates the audio once with a URL ending `audio/theme.mp3`, `loop === true`, `volume === 0.4`, and calls `play()`; each change writes `necropolis.sound`; a stored `"on"` renders pressed without playback and the first press then plays and stays on; an off press calls `pause()`; a `play()` rejection and an `error` event return the toggle to off, store `"off"` and announce "Sound is unavailable."; identical behaviour with `prefers-reduced-motion: reduce` matching and with the Motion toggle off; the property run over arbitrary stored states and motion settings checks that nothing is created or requested before the first press
+    - `packages/web/src/audio-not-tracked.test.ts`: `git ls-files packages/web/public/audio` yields nothing, `.gitignore` contains the line `packages/web/public/audio/` and no `.kiro` entry
+    - `packages/web/src/vite-config.test.ts`: the `define` value is `true` when a temporary base directory holds `public/audio/theme.mp3` and `false` when it does not; a Vite build of the Pages configuration without the file yields a bundle with the flag false and no `dist/audio/`
+    - Extend `no-inner-html.test.ts` coverage to `sound.ts` (it is scanned automatically) and confirm `sound.ts` does not import `motion.ts`
+    - **Validates: Requirements 19.1–19.19**
+
+- [ ] 14. Optional extras
+  - [ ]* 14.1 Add sortable Manifest columns
     - `src/table/table.ts`: clicking a header sorts by that column using `sortRows`, with `aria-sort`; rows are never added, removed or altered, and the default order stays the Scene order
     - Add a unit test next to it that checks the row multiset is unchanged for every column
     - _Requirements: 5.9_
 
-  - [ ]* 13.2 Add the three star layers
+  - [ ]* 14.2 Add the three star layers
     - `src/scene/stars.ts`: three deterministic star layers from a fixed seed behind the scene, with a 120 s CSS cycle that stops with the Motion toggle; test that the same seed gives the same positions
     - _Requirements: 7.15, 14.7_
 
-  - [ ]* 13.3 Add the scan-line animation
+  - [ ]* 14.3 Add the scan-line animation
     - A 2.5 s scan line that plays once after a scan and is skipped while motion is off; test that it is absent under reduced motion
     - _Requirements: 14.6_
 
-  - [ ]* 13.4 Extend the layout property tests
+  - [ ]* 14.4 Extend the layout property tests
     - File `packages/web/src/scene/layout.extended.property.test.ts`: 150 packages in a single band for each state, bands above and below the 60-object limit, every object of every band inside the 1280 px and 390 px viewports, and identical positions for permuted input order
     - _Requirements: 9.3, 9.4, 9.5, 9.7, 10.1, 10.2_
 
-- [ ] 14. Final checkpoint - Ensure all tests pass
+- [ ] 15. Final checkpoint - Ensure all tests pass
   - Run `npm test` and `npm run build`. Ensure all tests pass, ask the user if questions arise.
 
 ## Notes
@@ -323,6 +345,7 @@ Conventions for every task:
 - The repository setting "Pages source: GitHub Actions" has to be switched on once by the maintainer; no task can do that.
 - Task 1.2 changes `packages/core` (exports, `CoreDeps.successors`, `ScoredPackage.advisoryCount`). It is the only task outside `packages/web` apart from steering, `.gitignore`, `docs/third-party.md`, `LICENSES/` and the workflow.
 - At 390 px the scene uses a narrow 390-unit-wide viewBox so the 13 px minimum text stays readable; the wide scene keeps the 1600 by 900 viewBox.
+- The Theme_Track file (`packages/web/public/audio/theme.mp3`) is never committed; no task adds an audio file, and the Pages build has no Sound control.
 - Each task references requirement clauses for traceability; property tests carry the property number from the design.
 
 ## Task Dependency Graph
@@ -358,9 +381,11 @@ Conventions for every task:
     { "id": 25, "tasks": ["12.1"] },
     { "id": 26, "tasks": ["12.2"] },
     { "id": 27, "tasks": ["12.3"] },
-    { "id": 28, "tasks": ["13.1", "13.2", "13.4"] },
+    { "id": 28, "tasks": ["13.1", "13.2"] },
     { "id": 29, "tasks": ["13.3"] },
-    { "id": 30, "tasks": ["14"] }
+    { "id": 30, "tasks": ["14.1", "14.2", "14.4"] },
+    { "id": 31, "tasks": ["14.3"] },
+    { "id": 32, "tasks": ["15"] }
   ]
 }
 ```

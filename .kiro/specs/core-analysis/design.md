@@ -376,13 +376,13 @@ Algorithm:
 3. Return `undefined` unless `url.protocol` is `https:` or `http:`.
 4. Return `url.href`.
 
-This rejects `javascript:`, `data:`, `ftp:`, `file:`, `git+https:`, `git+ssh:` and `git:`. The helper uses nothing beyond the standard `URL` class.
+This rejects `javascript:`, `data:`, `ftp:`, `file:`, `git+https:`, `git+ssh:` and `git:`. The helper uses nothing beyond the standard `URL` class and does no git-URL mapping. The mapping of git-style npm `repository` values to https lives in `sources/npm.ts`, before the helper is called. Because the helper still rejects every non-`http(s)` scheme, a URL with any other scheme is never stored in a result, evidence item or report.
 
 Call sites:
 
 | Site | Behaviour |
 |---|---|
-| `sources/npm.ts` `repositoryUrlFrom` | Keeps normalising the `github:owner/repo` and `owner/repo` shorthands to `https://github.com/...`, then passes the result through the helper. `git+https:`, `git+ssh:` and `git:` URLs are therefore dropped and `repositoryUrl` stays undefined. |
+| `sources/npm.ts` `repositoryUrlFrom` | Maps the `repository` value to an https URL, then passes the result through the helper. Mapping: the `github:owner/repo` and `owner/repo` shorthands become `https://github.com/owner/repo`; `git+https://…`, `git+ssh://git@host/owner/repo(.git)` and `git://host/owner/repo(.git)` lose the `git+` prefix, take the `https` scheme, lose any user-info and lose a trailing `.git`; the scp-like form `git@host:owner/repo.git` (recognised only when the value has no `://` and starts with `git@`) becomes `https://host/owner/repo`. A value that cannot be mapped to a valid `http:` or `https:` URL, or whose mapped URL the helper rejects, is dropped and `repositoryUrl` stays undefined. |
 | `sources/pypi.ts` `repositoryUrlFrom` | Candidates in order: `project_urls` Repository, Source Code, Source, then `home_page`. The first candidate the helper accepts wins; otherwise `repositoryUrl` is undefined. |
 | `successors/lookup.ts` `coerceSuccessor` | `source_url` must pass the helper, otherwise the entry is dropped. |
 | `sources/osv.ts` `fetchOsvVulnDetail` | The advisory id is passed through `encodeURIComponent` before it is placed in the request URL, so it cannot add path segments, a query string or whitespace. |
@@ -490,7 +490,7 @@ Tag comment format in test files:
 - `epitaph.test.ts`: one test per state/signal combination from the template table.
 - `markdown.test.ts`: renderer produces correct table headers, footnote links, no HTML tags. Hostile-URL and hostile-name cases: URLs containing `( ) [ ] < >` are percent-encoded in link targets; pipes, newlines, brackets and angle brackets in names and text are escaped; backticks in package names are replaced with `'`. Injection cases (Req 10.10): backslash followed by pipe, trailing backslash, newline, lone CR, other control characters and backticks. Each case asserts that the table row keeps five columns and that no raw injected Markdown appears in the output.
 - `safe-url.test.ts`: rejects `javascript:`, `data:`, `ftp:`, `file:`, scheme-relative input, and input containing a space, tab or newline; accepts `https:` and `http:` URLs; includes a property test that any returned value is an `http:`/`https:` `href` with no whitespace or control characters.
-- `registry-url-safety.test.ts`: the npm and PyPI clients drop unsafe repository URLs (`repositoryUrl` stays undefined), including npm `git+https:`/`git+ssh:`/`git:` URLs, and PyPI falls through to the next accepted candidate.
+- `registry-url-safety.test.ts`: the npm client maps `git+https:`/`git+ssh:`/`git:`/scp-like/shorthand repository values to https, and the mapped result passes the helper. Only unmappable or helper-rejected values are dropped (`repositoryUrl` stays undefined). The PyPI client drops unsafe repository URLs and falls through to the next accepted candidate. Property tests assert that mapped output is always http(s), passes the helper, and never carries user-info for hostile inputs such as `git+javascript:…`, `git+https://user:pass@host/…` and `git://host/../..`.
 - Successors lookup test (`successors/lookup.test.ts`): an entry whose `source_url` is rejected by the helper is dropped.
 - `scorer.test.ts`: boundary values at exactly 24 and 48 months; ring-count thresholds at 1, 2, 3, 6 advisories; `contaminated = false` when no pinned version.
 - `concurrency.test.ts`: at most 6 in-flight fetches at any point (mock timer + counter).

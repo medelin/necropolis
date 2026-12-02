@@ -1,5 +1,7 @@
 # Requirements Document
 
+Accepted by the owner on 2 December 2026 with rulings 1–5.
+
 ## Introduction
 
 The `mcp-gate` feature keeps a dead package out of a project at install time. It has four parts, in priority order:
@@ -11,16 +13,26 @@ The `mcp-gate` feature keeps a dead package out of a project at install time. It
 
 This spec reuses the engine from the `core-analysis` spec: `audit()`, scoring, evidence items, successors from `data/successors.json`, fixture mode, caching interfaces and URL validation (core-analysis Requirement 10). It adds no new scoring rules and no new states. If `audit()` does not expose a single-package entry point, the design decides how the gate calls the Core; the gate does not duplicate scoring.
 
-### Assumptions about the Kiro hook contract
+The owner accepted on 2 December 2026 that the Gate fails open on state `unknown` and on an internal error, as Requirement 4 states.
 
-These assumptions are not yet verified. The first task of the implementation plan verifies each one in practice, in the Kiro IDE and in a `kiro-cli` session, and records the result in `docs/kiro-journal.md`. Requirements 6 and 7 are written against these assumptions; a failed check triggers the fallback in Requirement 8.
+### Hook contract: verified and unverified
 
-- A1: A hook file in `.kiro/hooks/<id>.json` with trigger `PreToolUse` and action type `command` runs a shell command before the tool call and receives a JSON document on standard input.
-- A2: The JSON document carries the tool name and the tool input, and the tool input carries the shell command line. The exact field names are unknown until verified.
-- A3: The `matcher` is a regular expression tested against the tool name. The shell tool is named `execute_bash` in the agent runtime and may carry a different name in the IDE or in `kiro-cli`; the matcher must cover every verified name.
-- A4: Exit code 2 from the hook command blocks the tool call and passes standard error to the agent as the reason. Exit code 0 allows the call. Any other exit code has no effect on the tool call.
-- A5: The same hook file behaves identically in the IDE and in `kiro-cli` sessions. Where it does not, the difference is recorded and handled in Requirement 8.
-- A6: A hook of type `agent` appends a static prompt to the agent context, and a `Stop` hook fires once at the end of the agent's turn.
+The hook-contract spike (task 1) was answered by an external probe on 2 December 2026 with kiro-cli 3.8.1. Requirements 8 and 9 are written against the facts below.
+
+Verified in the probe (`kiro-cli`, engine v3):
+
+- A1: The hook file is `.kiro/hooks/deps-gate.json`, in the form `{"version":"v1","hooks":[{"name":"deps-gate","description":"…","trigger":"PreToolUse","matcher":"shell","action":{"type":"command","command":"…"},"timeout":15}]}`. The command runs with the workspace root as working directory, so `node packages/gate/bin/gate.js hook-check` resolves.
+- A2: Standard input carries one JSON object with `session_id`, `hook_event_name` (`"PreToolUse"`), `cwd`, `tool_name` (`"execute_bash"`), `tool_input.command` (the command line) and `tool_input.cwd`. The value of `tool_input.cwd` may be null; the Gate then uses the top-level `cwd`. The environment carries `KIRO_SESSION_ID` and `KIRO_CHAT_LOG_FILE`. The hook fires for every shell call, so the Gate must exit 0 quickly for any command that is not an install.
+- A3: The `matcher` value `shell` matches the shell tool `execute_bash`.
+- A4: Only exit code 2 blocks the tool call. Exit code 1 does NOT block (the Kiro documentation says otherwise and is wrong for kiro-cli 3.8.1). Exit code 0 allows the call. On exit code 2 the agent receives the hook's standard error verbatim.
+- A7: Hooks load only in the v3 engine. A scripted session needs `--v3` and `--trust-workspace`; otherwise the hook is silently skipped and the install runs. `--trust-all-tools` does not bypass the hook.
+- A8: The agent may call an absolute path (for example `/path/to/bin/npm install undici`) and may chain commands (`a && b`), so the Gate parses the whole string and does not anchor the match at its start.
+- A9: The wording of standard error steers the agent's next step. A block message that names exactly one successor and ends with "Install <successor> instead." led the agent to install that successor.
+
+NOT verified:
+
+- A5: Behaviour of the hook in the Kiro IDE. Task 1 keeps this check open.
+- A6: The `Stop` trigger (event shape and once-per-turn firing) and `agent`-type hooks. Task 8 verifies the `Stop` event shape before Requirement 9 relies on any field. No fallback agent hook is created until A5 is checked and fails.
 
 ## Glossary
 
@@ -28,7 +40,7 @@ These assumptions are not yet verified. The first task of the implementation pla
 - **Gate**: The `packages/gate` Node CLI, invoked as `gate`.
 - **Command_Parser**: The Gate module that turns a shell command line into a list of Install_Requests. It parses text only.
 - **Install_Request**: One package named by an install command: ecosystem (`pypi` or `npm`), name, and an optional exact version.
-- **Install_Command**: A command segment that starts with `pip install`, `uv add`, `npm install`, `npm i`, `pnpm add` or `yarn add`.
+- **Install_Command**: A command segment whose command word, or the last path component of its command word (for example `/path/to/bin/npm`), is followed by `pip install`, `uv add`, `npm install`, `npm i`, `pnpm add` or `yarn add` as applicable.
 - **Command_Segment**: A part of a command line separated from its neighbours by `&&`, `||`, `;`, `|` or a newline outside quotes.
 - **Verdict**: The Gate result for a command line or a package: `allow` or `block`.
 - **Blocked_Package**: A package whose Core state is `wreck` (confirmed by an explicit registry signal, or presumed after 48 months of silence) or whose `contaminated` flag is set.
@@ -117,8 +129,8 @@ These assumptions are not yet verified. The first task of the implementation pla
 1. WHEN the Verdict is `block`, THE Gate SHALL print, for each Blocked_Package, the package name, the version when given, the Core state with its label ("presumed lost" for age alone, "no signal" for unknown), and every evidence item as a fact, a source URL and an observed-at time.
 2. WHEN a Blocked_Package has a successor in `data/successors.json`, THE Gate SHALL print the successor name and the successor source URL, marked as a suggestion from a cited source.
 3. WHEN a Blocked_Package is contaminated, THE Gate SHALL print the number of advisories, the contamination ring count, and the advisory identifiers.
-4. WHEN the Verdict is `block`, THE Gate SHALL end the message with an instruction to the agent to leave the package uninstalled, to tell the user the evidence, and to propose the successor to the user for confirmation rather than install it.
-5. WHEN a Blocked_Package has no successor, THE Gate SHALL end the instruction by asking the agent to propose that the user choose an alternative.
+4. WHEN the Verdict is `block` and the first Blocked_Package has a successor, THE Gate SHALL name exactly one successor in the message and SHALL end the message with the sentence "Install <successor> instead.", where <successor> is the successor name.
+5. WHEN the Verdict is `block` and no Blocked_Package has a successor, THE Gate SHALL end the message by asking the agent to leave the package uninstalled, to tell the user the evidence, and to propose that the user choose an alternative.
 6. THE Gate SHALL use the word "dead" for a package only when the evidence contains an explicit registry signal (npm `deprecated`, PyPI `yanked`, classifier `Development Status :: 7 - Inactive`, or an archived repository), and SHALL describe age alone as "silent since <year>" or "presumed lost".
 7. THE Gate SHALL print Registry_Text as plain text, with control characters removed and each line limited to a bounded length defined in the design.
 8. THE Gate SHALL print a URL only when the Core has accepted the URL through the Safe_URL_Helper, and SHALL replace any other URL with the text "(link withheld)".
@@ -159,8 +171,8 @@ These assumptions are not yet verified. The first task of the implementation pla
 
 #### Acceptance Criteria
 
-1. THE repository SHALL contain `.kiro/hooks/deps-gate.json` with the name `deps-gate`, trigger `PreToolUse`, action type `command`, and a matcher that covers the name of the shell-executing tool in the IDE and in `kiro-cli` as verified under assumption A3.
-2. WHEN the agent calls the shell tool, THE Deps_Gate_Hook SHALL pass the command line from the hook input to the Gate as data, through standard input or an argument that the hook never expands in a shell.
+1. THE repository SHALL contain `.kiro/hooks/deps-gate.json` with the name `deps-gate`, trigger `PreToolUse`, action type `command`, the matcher `shell` (verified under A3), the command `node packages/gate/bin/gate.js hook-check` and a timeout of 15 seconds.
+2. WHEN the agent calls the shell tool, THE Deps_Gate_Hook SHALL pass the hook input to the Gate as data on standard input, and the Gate SHALL read the command line from `tool_input.command`.
 3. WHEN the Gate returns the Verdict `block`, THE Deps_Gate_Hook SHALL exit with code 2 and write the Gate block message to standard error, so that the tool call is stopped and the agent receives the evidence and the successor.
 4. WHEN the Gate returns the Verdict `allow`, THE Deps_Gate_Hook SHALL exit with code 0 and let the tool call run.
 5. IF the Gate is not installed, cannot be started, or exceeds the hook timeout, THEN THE Deps_Gate_Hook SHALL exit with code 0 (Fail_Open) and print a Note.
@@ -169,8 +181,8 @@ These assumptions are not yet verified. The first task of the implementation pla
 8. WHEN `NECROPOLIS_FIXTURES=1` is set in the environment of the agent session, THE Deps_Gate_Hook SHALL pass the setting to the Gate.
 9. WHEN the agent runs `npm install request` or `pip install nose` in Kiro, THE Deps_Gate_Hook SHALL block the call, and the message SHALL contain the evidence and the successor (`got` for `request`, `pytest` for `nose`) with their sources.
 10. WHEN the agent runs `npm install undici` in Kiro, THE Deps_Gate_Hook SHALL let the call run.
-11. WHEN the first implementation task has verified assumptions A1 to A5 in the IDE and in `kiro-cli`, THE team SHALL record the observed hook input fields, matcher name, blocking exit code and per-surface differences in the Journal and update the Introduction assumptions to match.
-12. IF a verified assumption fails for a surface, THEN THE repository SHALL provide a Fallback_Hook: `.kiro/hooks/deps-gate-agent.json` with action type `agent` and a static prompt that instructs the agent to run `gate` on the install command before it runs the install command, to stop on exit code 2, to tell the user the evidence, and to propose the successor.
+11. WHEN the first implementation task has checked assumption A5 in the Kiro IDE, THE team SHALL record the observed IDE behaviour and per-surface differences in the Journal and update the Introduction to match.
+12. IF the A5 check fails for the IDE, THEN THE repository SHALL provide a Fallback_Hook (not created before that check fails): `.kiro/hooks/deps-gate-agent.json` with action type `agent` and a static prompt that instructs the agent to run `gate` on the install command before it runs the install command, to stop on exit code 2, to tell the user the evidence, and to propose the successor.
 13. WHERE the Fallback_Hook is in use for a surface, THE documentation in `docs/architecture.md` SHALL state that the enforcement on that surface depends on the agent following the prompt, and is not a hard block.
 
 ### Requirement 9: Report_Hook
@@ -187,6 +199,7 @@ These assumptions are not yet verified. The first task of the implementation pla
 6. WHEN the agent turn ended with no file change and no task progress, THE Report_Hook SHALL still append an entry that states that nothing was done.
 7. THE Report_Hook SHALL NOT write any secret, token or environment variable value into the Journal.
 8. THE Report_Hook SHALL fire once per agent turn.
+9. THE Report_Hook SHALL read only the `Stop` event fields that task 8 has verified against a recorded event (assumption A6).
 
 ### Requirement 10: MCP_Server (droppable)
 
