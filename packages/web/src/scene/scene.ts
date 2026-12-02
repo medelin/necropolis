@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
-import type { AuditResult } from '@necropolis/core';
+import type { AuditResult, ScoredPackage } from '@necropolis/core';
 import { svgEl } from '../dom';
 import { bandCounter } from '../summary';
 import { layout } from './layout';
@@ -52,7 +52,11 @@ function buildStars(width: number, height: number, variant: LayoutVariant): SVGG
  * Build the orbit scene as an SVG. Bands appear in DOM order formation, adrift, wreck,
  * no signal, so tab order follows the bands. Each package is a `buildShip` group.
  */
-export function buildScene(result: AuditResult, variant: LayoutVariant): SVGSVGElement {
+export function buildScene(
+  result: AuditResult,
+  variant: LayoutVariant,
+  onOpen?: (pkg: ScoredPackage, opener: SVGGElement) => void,
+): SVGSVGElement {
   const model = layout(result, variant);
   const svg = svgEl('svg', {
     viewBox: `0 0 ${model.width} ${model.height}`,
@@ -124,7 +128,21 @@ export function buildScene(result: AuditResult, variant: LayoutVariant): SVGSVGE
         String(bandCounter(result.summary, band.id)),
       ),
     );
-    for (const obj of band.objects) group.appendChild(buildShip(obj.pkg, obj));
+    for (const obj of band.objects) {
+      const ship = buildShip(obj.pkg, obj);
+      if (onOpen) {
+        const open = () => onOpen(obj.pkg, ship);
+        ship.addEventListener('click', open);
+        ship.addEventListener('keydown', (event) => {
+          if (event.target !== ship) return;
+          if (event.key === 'Enter' || event.key === ' ' || event.key === 'Spacebar') {
+            event.preventDefault();
+            open();
+          }
+        });
+      }
+      group.appendChild(ship);
+    }
     svg.appendChild(group);
   }
   return svg;

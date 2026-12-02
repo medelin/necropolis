@@ -6,6 +6,7 @@ import { el } from './dom';
 import { readManifestInput } from './input';
 import { SAMPLE_CAPTURED_AT, liveDeps } from './modes';
 import { runSample } from './sample';
+import { openShipsLog } from './shipslog';
 import { buildScene } from './scene/scene';
 import type { LayoutVariant } from './scene/layout';
 import { createSummaryRegion } from './summary';
@@ -76,7 +77,7 @@ export function mountApp(root: HTMLElement, options: AppOptions = {}): AppHandle
   }
 
   function renderScene(): void {
-    if (shown) sceneHost.replaceChildren(buildScene(shown, variant()));
+    if (shown) sceneHost.replaceChildren(buildScene(shown, variant(), openShipsLog));
   }
 
   // Re-render the scene from the same result when the viewport class changes; no new audit.
@@ -88,7 +89,7 @@ export function mountApp(root: HTMLElement, options: AppOptions = {}): AppHandle
     summary.update(result);
     renderScene();
     sceneView.replaceChildren(sceneHost);
-    manifestView.replaceChildren(renderTable(result));
+    manifestView.replaceChildren(renderTable(result, openShipsLog));
   }
 
   function clearMessages(): void {

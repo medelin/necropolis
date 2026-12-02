@@ -242,30 +242,30 @@ Conventions for every task:
     - File: `packages/web/src/summary.test.ts`
     - _Requirements: 8.4, 8.5_
 
-- [ ] 9. Ship's log evidence dialog
-  - [ ] 9.1 Implement `src/shipslog.ts` and `styles/shipslog.css`
+- [x] 9. Ship's log evidence dialog
+  - [x] 9.1 Implement `src/shipslog.ts` and `styles/shipslog.css`
     - `openShipsLog(pkg, opener)` builds a dialog (`role="dialog"`, accessible name that includes the package name) listing every evidence item (fact text, `safeLink` to the source URL, observed-at time), the epitaph exactly as core produced it, and the successor name with a `safeLink` to its source URL, presented as a suggestion with no replace action
     - Focus trap while open; Escape closes and returns focus to the opener; slides in from the right, from the bottom at 390 px width; positioned so the selected object stays uncovered
     - _Requirements: 10.3, 10.4, 11.2, 11.3, 11.4, 11.5, 11.6, 11.7, 11.8, 11.9, 17.1, 17.2, 17.3, 17.4, 17.6, 17.7, 18.1_
 
-  - [ ] 9.2 Open the Ship's log from the scene and the table
+  - [x] 9.2 Open the Ship's log from the scene and the table
     - Scene objects open it on click, Enter and Space; in the Manifest the package name becomes a button that opens it; the opener is remembered for focus return
     - Files: `src/scene/scene.ts`, `src/table/table.ts`, `src/app.ts`
     - _Requirements: 5.10, 11.1, 11.7_
 
-  - [ ] 9.3 Write the site-level link-safety test
+  - [x] 9.3 Write the site-level link-safety test
     - **Property 7: Link safety** (site level)
     - Render the Ship's log and the Manifest for an `AuditResult` whose evidence and successor URLs come from the hostile generator; every `a[href]` in the document has `href` equal to `safeRegistryUrl(input)` and `rel="noopener noreferrer"`, and rejected URLs leave the label as plain text
     - File: `packages/web/src/shipslog.links.test.ts`
     - **Validates: Requirements 17.1–17.9**
 
-  - [ ] 9.4 Write the site-level injection test
+  - [x] 9.4 Write the site-level injection test
     - **Property 8: Registry text is inert** (site level)
     - Hostile strings in names, versions, deprecation messages, evidence facts, epitaph parts and warnings, rendered through scene, table, Ship's log, warnings region, summary, tooltips and `aria-label` values: tag counts equal the benign render, no `on*` attributes, text appears literally
     - File: `packages/web/src/inject.property.test.ts`
     - **Validates: Requirements 18.1–18.6**
 
-  - [ ]* 9.5 Write unit tests for the dialog
+  - [x]* 9.5 Write unit tests for the dialog
     - Dialog role and name; every evidence item has fact, link and time; epitaph shown verbatim; successor shown without a replace action; focus trap; Escape restores focus to the opener
     - File: `packages/web/src/shipslog.test.ts`
     - _Requirements: 11.2–11.9_

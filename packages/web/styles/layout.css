@@ -62,3 +62,14 @@
   #scan { flex: 1 1 auto; }
   .motion-slot { margin-left: 0; }
 }
+
+/* Package name in the Manifest: a button that opens the Ship's log, styled as a link. */
+.name-button {
+  background: none;
+  border: 0;
+  padding: 0;
+  color: var(--running);
+  text-decoration: underline;
+  cursor: pointer;
+  text-align: left;
+}

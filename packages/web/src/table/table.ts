@@ -41,7 +41,10 @@ function signals(pkg: ScoredPackage): string {
 }
 
 /** Build the Manifest table: a full equivalent of the scene. */
-export function renderTable(result: AuditResult): HTMLTableElement {
+export function renderTable(
+  result: AuditResult,
+  onOpen?: (pkg: ScoredPackage, opener: HTMLElement) => void,
+): HTMLTableElement {
   const table = el('table', { id: 'manifest' });
   table.appendChild(el('caption', {}, 'Manifest'));
 
@@ -56,7 +59,12 @@ export function renderTable(result: AuditResult): HTMLTableElement {
       'data-state': pkg.state,
       'data-contaminated': String(pkg.contaminated),
     });
-    row.appendChild(el('th', { scope: 'row' }, pkg.entry.name));
+    const nameCell = el('th', { scope: 'row' });
+    const nameButton = el('button', { type: 'button', class: 'name-button' }, pkg.entry.name);
+    nameButton.setAttribute('aria-haspopup', 'dialog');
+    nameButton.addEventListener('click', () => onOpen?.(pkg, nameButton));
+    nameCell.appendChild(nameButton);
+    row.appendChild(nameCell);
     row.appendChild(el('td', {}, pkg.entry.ecosystem));
     row.appendChild(el('td', {}, pkg.entry.pinnedVersion ?? '—'));
     row.appendChild(el('td', {}, pkg.state));
