@@ -109,6 +109,34 @@
         "chatSessionId": "sess_79e0c1ef-cff8-4460-97a2-d0413327ab80",
         "timestamp": 1796216714203
       }
+    ],
+    "5.1 Implement `src/scene/layout.ts`": [
+      {
+        "executionId": "25e8003c-de10-4bb9-bab1-c018107c60c3",
+        "chatSessionId": "sess_9888eefc-398d-407c-afa3-3dd9e20f8839",
+        "timestamp": 1796216832499
+      }
+    ],
+    "5.2 Write property test for placement": [
+      {
+        "executionId": "25e8003c-de10-4bb9-bab1-c018107c60c3",
+        "chatSessionId": "sess_9888eefc-398d-407c-afa3-3dd9e20f8839",
+        "timestamp": 1796216990658
+      }
+    ],
+    "5.4 Implement `src/scene/scene.ts` with placeholder objects and mount it": [
+      {
+        "executionId": "25e8003c-de10-4bb9-bab1-c018107c60c3",
+        "chatSessionId": "sess_9888eefc-398d-407c-afa3-3dd9e20f8839",
+        "timestamp": 1796217153442
+      }
+    ],
+    "5. Scene layout and a first scene (labelled placeholders)": [
+      {
+        "executionId": "25e8003c-de10-4bb9-bab1-c018107c60c3",
+        "chatSessionId": "sess_9888eefc-398d-407c-afa3-3dd9e20f8839",
+        "timestamp": 1796217303586
+      }
     ]
   }
 }

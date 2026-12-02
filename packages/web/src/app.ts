@@ -6,6 +6,8 @@ import { el } from './dom';
 import { readManifestInput } from './input';
 import { SAMPLE_CAPTURED_AT, liveDeps } from './modes';
 import { runSample } from './sample';
+import { buildScene } from './scene/scene';
+import type { LayoutVariant } from './scene/layout';
 import { renderTable } from './table/table';
 
 export interface AppOptions {
@@ -55,9 +57,29 @@ export function mountApp(root: HTMLElement, options: AppOptions = {}): AppHandle
 
   let running: Promise<void> = Promise.resolve();
 
+  const sceneHost = el('div', { id: 'scene' });
+  const narrowQuery: MediaQueryList | undefined =
+    typeof window !== 'undefined' && typeof window.matchMedia === 'function'
+      ? window.matchMedia('(max-width: 640px)')
+      : undefined;
+  let shown: AuditResult | undefined;
+
+  function variant(): LayoutVariant {
+    return narrowQuery?.matches ? 'narrow' : 'wide';
+  }
+
+  function renderScene(): void {
+    if (shown) sceneHost.replaceChildren(buildScene(shown, variant()));
+  }
+
+  // Re-render the scene from the same result when the viewport class changes; no new audit.
+  narrowQuery?.addEventListener?.('change', renderScene);
+
   function showResult(result: AuditResult): void {
+    shown = result;
     warnings.replaceChildren(...result.warnings.map((w) => el('li', {}, w)));
-    view.replaceChildren(renderTable(result));
+    renderScene();
+    view.replaceChildren(sceneHost, renderTable(result));
   }
 
   function clearMessages(): void {

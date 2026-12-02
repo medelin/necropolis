@@ -128,30 +128,30 @@ Conventions for every task:
 - [x] 4. Checkpoint - Ensure all tests pass
   - Run `npm test` and `npm run build`. Ensure all tests pass, ask the user if questions arise.
 
-- [ ] 5. Scene layout and a first scene (labelled placeholders)
-  - [ ] 5.1 Implement `src/scene/layout.ts`
+- [x] 5. Scene layout and a first scene (labelled placeholders)
+  - [x] 5.1 Implement `src/scene/layout.ts`
     - Export `objectOrder`, `checksum`, `BandModel`, `SceneObject` and `layout(result, variant)` with variant `'wide'` (ViewBox 1600 by 900) and `'narrow'` (390 units wide, stacked labelled grids, height derived from the object counts)
     - Contaminated packages first, then alphabetical; slots derived from the band's object count plus a small offset from the name checksum; 56 px objects, 32 px when a band holds more than 60; no runtime physics or collision solver
     - Bands: In formation (`alive`), Adrift, Wreck (graveyard orbit, centre, most space), No signal (separate row); empty bands keep their label and a count of 0
     - _Requirements: 8.1, 8.2, 8.6, 9.1, 9.2, 9.5, 9.6, 9.7, 9.8, 10.2_
 
-  - [ ] 5.2 Write property test for placement
+  - [x] 5.2 Write property test for placement
     - **Property 1: Placement never overlaps and never leaves the viewBox**
     - Arbitrary `AuditResult` with 0 to 150 packages and random states and contamination flags, for both variants: no two objects overlap, every object (including its 44 px hit area) lies inside the variant's viewBox, and two calls with the same input return identical positions
     - File: `packages/web/src/scene/layout.property.test.ts`
     - **Validates: Requirements 9.3, 9.4, 9.5, 10.1, 10.2**
 
-  - [ ]* 5.3 Write unit tests for ordering and sizes
+  - [x]* 5.3 Write unit tests for ordering and sizes
     - Contaminated-first ordering; 60 objects stay at 56 px and 61 drop to 32 px; the checksum offset is deterministic and bounded; band assignment per state; hit area of at least 44 px
     - File: `packages/web/src/scene/layout.test.ts`
     - _Requirements: 9.1, 9.2, 9.6, 9.7_
 
-  - [ ] 5.4 Implement `src/scene/scene.ts` with placeholder objects and mount it
+  - [x] 5.4 Implement `src/scene/scene.ts` with placeholder objects and mount it
     - `buildScene(result, variant)` returns an SVG built with `svgEl`: viewBox, band labels with counters at the left, a dark planet arc with a thin glow, and one `<g role="button" tabindex="0">` per package with the package name as text and a `<title>` tooltip, in tab order band by band
     - `src/app.ts`: render the scene above the table after each scan; choose the variant with `matchMedia('(max-width: 640px)')` and re-render from the same `AuditResult` when it changes, without re-running the audit
     - _Requirements: 7.1, 7.2, 7.11, 8.1, 8.2, 8.3, 8.6, 13.1, 13.2, 18.1, 18.2_
 
-  - [ ]* 5.5 Write unit tests for the scene skeleton
+  - [x]* 5.5 Write unit tests for the scene skeleton
     - One object per package; counters equal the audit summary; empty bands show 0; tab order runs formation, adrift, wreck, no signal; hostile names appear literally and add no elements
     - File: `packages/web/src/scene/scene.test.ts`
     - _Requirements: 7.2, 8.2, 8.6, 13.2, 18.5_
