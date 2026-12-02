@@ -139,6 +139,11 @@ Conventions for every task:
     - Chosen approach: static JSON import with an import attribute. It works in the Vite build (bundled), in vitest and in plain `node` on `.ts` (the gate); a schema in a `.ts` module was not needed
     - _Requirements: 1.2, 2.1, 16.3_
 
+  - [x] 4.2 Bugfix: `#sample` fragment on first load and on `hashchange`
+    - Reported by the owner: opening `https://medelin.github.io/necropolis/#sample` renders nothing on first load, while clicking "Try the ghost fleet sample" works. `packages/web/src/app.ts` must run the sample scan on first load when `location.hash` is `#sample`, and again on `hashchange` to `#sample`, through the same code path as the link click
+    - `packages/web/src/build.test.ts`: with `base: './'` kept (site served under `/necropolis/`), assert that every sample asset the bundle needs (fixture chunks, sample manifests, successors data) is present in the output and referenced by a relative URL, so it is reachable under a sub-path; then load the built `index.html` in jsdom with `#sample` and assert the 30-row sample renders
+    - _Requirements: 2.2, 2.8, 16.2, 16.3_
+
 - [x] 5. Scene layout and a first scene (labelled placeholders)
   - [x] 5.1 Implement `src/scene/layout.ts`
     - Export `objectOrder`, `checksum`, `BandModel`, `SceneObject` and `layout(result, variant)` with variant `'wide'` (ViewBox 1600 by 900) and `'narrow'` (390 units wide, stacked labelled grids, height derived from the object counts)
@@ -167,47 +172,47 @@ Conventions for every task:
     - File: `packages/web/src/scene/scene.test.ts`
     - _Requirements: 7.2, 8.2, 8.6, 13.2, 18.5_
 
-- [ ] 6. Object shapes, wording and contamination rings
-  - [ ] 6.1 Add colour tokens, fonts and asset records
+- [x] 6. Object shapes, wording and contamination rings
+  - [x] 6.1 Add colour tokens, fonts and asset records
     - `packages/web/styles/tokens.css` with the CSS custom properties of `design-system.md`, and `styles/fonts.css` with `@font-face` rules; import both from `src/main.ts`
     - Bundle Cinzel and IBM Plex Mono (SIL OFL 1.1) as local files in `packages/web/assets/fonts/`, never loaded from a third-party server; add the licence texts to `LICENSES/`; add every asset to `packages/web/assets/ASSETS.md` (tool or source, date, prompt, licence); note the fonts in `docs/third-party.md`
     - If the font files cannot be obtained from the official upstream sources, stop and report instead of substituting another font
     - _Requirements: 7.12, 7.13, 16.9_
 
-  - [ ] 6.2 Implement `src/wording.ts`
+  - [x] 6.2 Implement `src/wording.ts`
     - Pure functions over `ScoredPackage`: `stateLabel`, `releasePhrase` ("silent since 2021", "last release 2015", "presumed lost", "no signal"), `advisoryPhrase` ("3 advisories", "no advisories"), `describe` ("nose, wreck, last release 2 June 2015, no advisories") and `displayName` (truncate above 16 characters with an ellipsis; the full name stays available)
     - Use `wreckReason` to separate explicit signals from presumption; read the 24 and 48 month limits only from core `config`
     - "dead" appears only for a package whose `wreckReason` is `deprecated`, `yanked` or `inactive`
     - _Requirements: 7.11, 13.3, 15.1, 15.2, 15.3, 15.4, 15.6, 15.8_
 
-  - [ ] 6.3 Write property test for wording
+  - [x] 6.3 Write property test for wording
     - **Property 3: Wording — evidence, not verdicts**
     - Arbitrary states, ages and signal combinations: the word "dead" never appears in any string from `wording.ts` unless an explicit signal exists; age-only cases give "silent since <year>" or "presumed lost"; unknown gives "no signal"
     - File: `packages/web/src/wording.test.ts`
     - **Validates: Requirements 15.2, 15.3, 15.4, 15.5, 15.6**
 
-  - [ ] 6.4 Draw the state shapes in `src/scene/shapes.ts` and use them in the scene
+  - [x] 6.4 Draw the state shapes in `src/scene/shapes.ts` and use them in the scene
     - `buildShip(pkg, obj)` returns the object group: alive (whole ship, two `--running` lights, `--engine` glow, last release year label), adrift (`--drift` hull rotated 20 to 35 degrees by name checksum, no lights, no engine, "silent since <year>"), wreck with explicit signal (hull broken in two, three debris pieces, buoy plate with `--spectre` glow, "last release <year>"), wreck presumed (dashed outline, "presumed lost"), unknown (probe outline with "?", "no signal")
     - Every fill and stroke uses the design tokens; labels are 13 px or larger; the name is truncated with `displayName`, the `<title>` tooltip and `aria-label` carry the full name and `describe()`
     - `scene.ts` replaces the placeholders with `buildShip`
     - _Requirements: 7.3, 7.4, 7.5, 7.6, 7.7, 7.10, 7.11, 7.12, 7.14, 13.1, 13.3, 18.2_
 
-  - [ ]* 6.5 Write unit tests for shapes
+  - [x]* 6.5 Write unit tests for shapes
     - One distinct shape signature and text label per state; presumed wrecks have a dashed outline; rotation stays within 20 to 35 degrees and is deterministic; no fill or stroke outside the token set; font size at least 13 px; hostile names stay text
     - File: `packages/web/src/scene/shapes.test.ts`
     - _Requirements: 7.3–7.7, 7.10, 7.12, 7.14_
 
-  - [ ] 6.6 Add contamination rings and the advisory badge
+  - [x] 6.6 Add contamination rings and the advisory badge
     - In `shapes.ts` an overlay builder draws `--hazard` rings (0 for 0 advisories, 1 for 1 to 2, 2 for 3 to 5, 3 for 6 or more) and a badge with `advisoryCount` and the label "<N> advisories", on any state; `scene.ts` applies it when `contaminated` is true
     - _Requirements: 7.8, 7.9, 7.10_
 
-  - [ ]* 6.7 Write property test for ring counts
+  - [x]* 6.7 Write property test for ring counts
     - **Property 4: Ring count mapping**
     - Arbitrary packages and advisory counts: rendered rings are 1, 2 or 3 exactly for 1 to 2, 3 to 5 and 6 or more advisories, none for 0, and the badge text equals the count
     - File: `packages/web/src/scene/rings.test.ts`
     - **Validates: Requirements 7.8, 7.9**
 
-- [ ] 7. Checkpoint - Ensure all tests pass
+- [x] 7. Checkpoint - Ensure all tests pass
   - Run `npm test` and `npm run build`. Ensure all tests pass, ask the user if questions arise.
 
 - [ ] 8. Header, view toggle, summary and equivalence

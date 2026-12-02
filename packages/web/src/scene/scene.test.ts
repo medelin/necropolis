@@ -46,7 +46,7 @@ describe('buildScene', () => {
     expect(items).toHaveLength(MIXED.packages.length);
     for (const g of items) {
       expect(g.getAttribute('tabindex')).toBe('0');
-      expect(g.querySelector('title')?.textContent).toBe(g.getAttribute('data-package'));
+      expect(g.querySelector('title')?.textContent).toContain(g.getAttribute('data-package')!);
     }
     expect(svg.getAttribute('viewBox')).toMatch(/^0 0 (1600 900|390 \d+(\.\d+)?)$/);
   });
@@ -78,7 +78,8 @@ describe('buildScene', () => {
     const shown = g.querySelector('text')!.textContent!;
     expect(shown.endsWith('…')).toBe(true);
     expect(shown.length).toBeLessThanOrEqual(16);
-    expect(g.querySelector('title')!.textContent).toBe('a-very-long-package-name-indeed');
+    expect(g.querySelector('title')!.textContent).toContain('a-very-long-package-name-indeed');
+    expect(g.getAttribute('aria-label')).toContain('a-very-long-package-name-indeed');
   });
 
   it('uses labels of at least 13 and never calls a package dead', () => {
@@ -98,7 +99,7 @@ describe('buildScene', () => {
     expect(tags(svg)).toEqual(tags(benign));
     const g = objects(svg)[0];
     expect(g.getAttribute('data-package')).toBe(hostile);
-    expect(g.querySelector('title')!.textContent).toBe(hostile);
+    expect(g.querySelector('title')!.textContent).toContain(hostile);
     expect(svg.querySelector('img')).toBeNull();
     for (const e of svg.querySelectorAll('*')) {
       expect([...e.attributes].some((a) => a.name.startsWith('on'))).toBe(false);

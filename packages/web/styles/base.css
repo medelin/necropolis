@@ -1,0 +1,112 @@
+/* SPDX-License-Identifier: AGPL-3.0-only */
+/* Base page styling so the dark theme applies everywhere. Uses tokens.css only. */
+*, *::before, *::after { box-sizing: border-box; }
+
+html {
+  background: var(--void);
+  color: var(--text);
+}
+
+body {
+  margin: 0;
+  min-height: 100vh;
+  font-family: var(--font-body);
+  font-size: 1rem;
+  line-height: 1.5;
+  color: var(--text);
+  background:
+    radial-gradient(ellipse at 50% 0%, var(--nebula) 0%, transparent 70%),
+    var(--void);
+  background-attachment: fixed;
+}
+
+header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem 1.25rem;
+  padding: 0.75rem 1rem;
+  background: var(--panel);
+  border-bottom: 1px solid var(--line);
+}
+
+main { padding: 1rem; }
+
+h1, h2, h3, h4 {
+  font-family: var(--font-display);
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  color: var(--text);
+}
+
+h1 { margin: 0; font-size: 1.5rem; }
+
+a { color: var(--running); }
+
+code, kbd, samp, pre { font-family: var(--font-mono); }
+
+label { color: var(--muted); }
+
+input, textarea, select, button {
+  font: inherit;
+  color: var(--text);
+}
+
+input[type='file'], textarea {
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  padding: 0.4rem 0.6rem;
+}
+
+textarea { width: 100%; max-width: 48rem; font-family: var(--font-mono); }
+
+button {
+  min-height: 44px;
+  padding: 0.4rem 1rem;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  cursor: pointer;
+}
+
+button[aria-pressed='true'] { border-color: var(--running); }
+
+/* Primary action: the only warm accent. */
+button.primary, #scan {
+  background: var(--engine);
+  border-color: var(--engine);
+  color: var(--void);
+  font-weight: 700;
+}
+
+:focus-visible {
+  outline: 3px solid var(--running);
+  outline-offset: 2px;
+}
+
+table {
+  width: 100%;
+  border-collapse: collapse;
+  background: var(--panel);
+  border: 1px solid var(--line);
+}
+
+th, td {
+  padding: 0.4rem 0.6rem;
+  text-align: left;
+  border-bottom: 1px solid var(--line);
+  font-family: var(--font-mono);
+  font-size: 0.875rem;
+}
+
+th { color: var(--muted); font-weight: 700; }
+
+svg { max-width: 100%; height: auto; }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation: none !important;
+    transition: none !important;
+  }
+}

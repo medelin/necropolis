@@ -1,0 +1,26 @@
+/* SPDX-License-Identifier: AGPL-3.0-only */
+/* Design tokens of the orbital necropolis (see .kiro/steering/design-system.md). One dark theme. */
+:root {
+  color-scheme: dark;
+
+  --void: #05070d;     /* scene background */
+  --panel: #0e1424;    /* panels, table, header */
+  --nebula: #1b1440;   /* background gradient (decoration only) */
+  --line: #2a3350;     /* orbit lines and borders (never carry content) */
+  --text: #e8ecf5;     /* body text */
+  --muted: #9aa3b8;    /* secondary text */
+  --hull: #aab3c5;     /* live ships */
+  --running: #7fe3d0;  /* fleet lights and keyboard focus */
+  --engine: #ffb454;   /* the only warm accent: engines, primary button */
+  --drift: #7d88a3;    /* drifting hulls */
+  --rust: #c98a5e;     /* wrecks and debris */
+  --hazard: #c6f24e;   /* contamination rings and badge */
+  --spectre: #b79cff;  /* epitaphs and glow over wrecks */
+
+  --font-display: 'Cinzel', 'Times New Roman', serif;
+  --font-mono: 'IBM Plex Mono', ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace;
+  --font-body: system-ui, sans-serif;
+
+  /* Motion gate: 1 = animations on, 0 = off. Switched by the Motion toggle (task 10). */
+  --motion: 1;
+}

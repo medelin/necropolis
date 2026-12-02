@@ -11,6 +11,14 @@
     "1.8 Write tests for sample mode and the table": {
       "status": "passed",
       "lastRunTimestamp": 1796213796639
+    },
+    "6.3 Write property test for wording": {
+      "status": "passed",
+      "lastRunTimestamp": 1796218429668
+    },
+    "6.7 Write property test for ring counts": {
+      "status": "passed",
+      "lastRunTimestamp": 1796218828127
     }
   },
   "executionHistory": {
@@ -136,6 +144,55 @@
         "executionId": "25e8003c-de10-4bb9-bab1-c018107c60c3",
         "chatSessionId": "sess_9888eefc-398d-407c-afa3-3dd9e20f8839",
         "timestamp": 1796217303586
+      }
+    ],
+    "4.2 Bugfix: `#sample` fragment on first load and on `hashchange`": [
+      {
+        "executionId": "1c77ea44-e23b-4f32-853c-dffbf3ea4c98",
+        "chatSessionId": "sess_6c00225f-48f4-48a6-ad0a-648c615c5175",
+        "timestamp": 1796217897163
+      }
+    ],
+    "6.1 Add colour tokens, fonts and asset records": [
+      {
+        "executionId": "1c77ea44-e23b-4f32-853c-dffbf3ea4c98",
+        "chatSessionId": "sess_6c00225f-48f4-48a6-ad0a-648c615c5175",
+        "timestamp": 1796218147787
+      }
+    ],
+    "6.2 Implement `src/wording.ts`": [
+      {
+        "executionId": "1c77ea44-e23b-4f32-853c-dffbf3ea4c98",
+        "chatSessionId": "sess_6c00225f-48f4-48a6-ad0a-648c615c5175",
+        "timestamp": 1796218147822
+      }
+    ],
+    "6.3 Write property test for wording": [
+      {
+        "executionId": "1c77ea44-e23b-4f32-853c-dffbf3ea4c98",
+        "chatSessionId": "sess_6c00225f-48f4-48a6-ad0a-648c615c5175",
+        "timestamp": 1796218334245
+      }
+    ],
+    "6.4 Draw the state shapes in `src/scene/shapes.ts` and use them in the scene": [
+      {
+        "executionId": "1c77ea44-e23b-4f32-853c-dffbf3ea4c98",
+        "chatSessionId": "sess_6c00225f-48f4-48a6-ad0a-648c615c5175",
+        "timestamp": 1796218441844
+      }
+    ],
+    "6.6 Add contamination rings and the advisory badge": [
+      {
+        "executionId": "1c77ea44-e23b-4f32-853c-dffbf3ea4c98",
+        "chatSessionId": "sess_6c00225f-48f4-48a6-ad0a-648c615c5175",
+        "timestamp": 1796218707541
+      }
+    ],
+    "7. Checkpoint - Ensure all tests pass": [
+      {
+        "executionId": "1c77ea44-e23b-4f32-853c-dffbf3ea4c98",
+        "chatSessionId": "sess_6c00225f-48f4-48a6-ad0a-648c615c5175",
+        "timestamp": 1796218843839
       }
     ]
   }

@@ -4,7 +4,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, basename, extname, relative } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { build } from 'vite';
 
 const webRoot = fileURLToPath(new URL('..', import.meta.url));
@@ -214,6 +214,109 @@ describe('dynamic imports in the built bundle', () => {
     expect(dynamicImportProblems('import("./a-1.js")', '/out', emitted)).toEqual([]);
     expect(dynamicImportProblems('const t="see import(x) in docs";', '/out', emitted)).toEqual([]);
   });
+});
+
+describe('sample assets under a sub-path (e.g. /necropolis/)', () => {
+  const jsFiles = (): string[] => outFiles.filter((p) => extname(p) === '.js');
+
+  it('emits every fixture chunk and each one is referenced by a relative URL', () => {
+    const fixtureStems = walk(join(repoRoot, 'fixtures'))
+      .filter((f) => f.endsWith('.json'))
+      .map((f) => basename(f, '.json'));
+    const chunks = jsFiles().map((f) => basename(f));
+    const refs = new Map<string, string[]>();
+    for (const f of jsFiles()) {
+      for (const m of readFileSync(f, 'utf8').matchAll(/["'`]([^"'`\s]*\/)?([A-Za-z0-9_.-]+\.js)["'`]/g)) {
+        const list = refs.get(m[2]) ?? [];
+        list.push((m[1] ?? '') + m[2]);
+        refs.set(m[2], list);
+      }
+    }
+    for (const stem of fixtureStems) {
+      const re = new RegExp(`^${escapeRe(stem)}-[A-Za-z0-9_-]+\\.js$`);
+      const chunk = chunks.find((c) => re.test(c));
+      expect(chunk, `no chunk for fixture ${stem}`).toBeTruthy();
+      const found = refs.get(chunk as string) ?? [];
+      expect(found.length, `chunk ${chunk} is never referenced`).toBeGreaterThan(0);
+      for (const r of found) {
+        expect(/^\.\.?\//.test(r), `non-relative reference to ${chunk}: ${r}`).toBe(true);
+      }
+    }
+  });
+
+  it('references no root-absolute or origin-absolute asset URL', () => {
+    for (const f of jsFiles()) {
+      const code = readFileSync(f, 'utf8');
+      expect(code, `${basename(f)} has a root-absolute asset path`).not.toMatch(
+        /["'`]\/(?:assets|fixtures|data|src)\//,
+      );
+      expect(code, `${basename(f)} has an absolute origin asset URL`).not.toMatch(
+        /new URL\(\s*["'`]https?:\/\//,
+      );
+    }
+    expect(indexHtml).not.toMatch(/(?:src|href)\s*=\s*["'](?:\/|https?:)/);
+  });
+
+  it('keeps sample manifests and successors data in the output', () => {
+    expect(outText).toContain('flask');
+    expect(outText).toContain('pycrypto');
+    const data = JSON.parse(readFileSync(join(repoRoot, 'data/successors.json'), 'utf8')) as {
+      successors: Record<string, { name: string }>;
+    };
+    for (const e of Object.values(data.successors)) expect(outText).toContain(e.name);
+  });
+});
+
+describe('built page opened with #sample', () => {
+  it('renders the 30-row sample table without any click', async () => {
+    const { JSDOM } = await import('jsdom');
+    const entry = /<script[^>]*\ssrc="([^"]+)"/.exec(indexHtml)?.[1];
+    expect(entry, 'no module script in built index.html').toBeTruthy();
+    const html = indexHtml.replace(/<script[\s\S]*?<\/script>/g, '');
+    const dom = new JSDOM(html, { url: 'https://medelin.github.io/necropolis/#sample' });
+    const g = globalThis as Record<string, unknown>;
+    const saved = new Map<string, PropertyDescriptor | undefined>();
+    const names = [
+      'window',
+      'document',
+      'location',
+      'HTMLElement',
+      'Element',
+      'Node',
+      'Event',
+      'CustomEvent',
+      'HashChangeEvent',
+      'MutationObserver',
+      'navigator',
+      'localStorage',
+      'sessionStorage',
+    ];
+    for (const n of names) {
+      saved.set(n, Object.getOwnPropertyDescriptor(g, n));
+      Object.defineProperty(g, n, {
+        value: (dom.window as unknown as Record<string, unknown>)[n],
+        configurable: true,
+        writable: true,
+      });
+    }
+    try {
+      const url = new URL(entry as string, pathToFileURL(join(outDir, 'index.html')));
+      await import(/* @vite-ignore */ url.href);
+      const doc = dom.window.document;
+      const deadline = Date.now() + 20_000;
+      while (doc.querySelectorAll('table tbody tr').length === 0 && Date.now() < deadline) {
+        await new Promise((r) => setTimeout(r, 50));
+      }
+      expect(doc.querySelectorAll('table tbody tr')).toHaveLength(30);
+      expect(doc.body.textContent).not.toContain('could not be read');
+    } finally {
+      for (const [n, d] of saved) {
+        if (d) Object.defineProperty(g, n, d);
+        else delete g[n];
+      }
+      dom.window.close();
+    }
+  }, 60_000);
 });
 
 describe('sources', () => {

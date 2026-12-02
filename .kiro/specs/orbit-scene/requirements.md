@@ -80,6 +80,7 @@ Out of scope: share links, JSON export, any backend or account, and any AI model
 5. WHILE Sample_Mode is active, THE Web_App SHALL display the Capture_Date.
 6. WHEN the device has no network connection, THE Web_App SHALL complete a Sample_Mode scan with the same Audit_Result as with a network connection.
 7. IF Sample_Mode code attempts to fetch a URL that is not served by the fixture adapter, THEN THE Web_App SHALL fail that fetch with an error that names the URL.
+8. WHEN the page is opened with the URL fragment `#sample` on first load, or the fragment changes to `#sample` (`hashchange`), THE Web_App SHALL run the sample scan and render the Scene and the Manifest_View exactly as for the link "Try the ghost fleet sample", including when the site is served under a sub-path such as `/necropolis/`.
 
 ---
 

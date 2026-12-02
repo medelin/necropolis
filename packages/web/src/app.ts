@@ -140,12 +140,27 @@ export function mountApp(root: HTMLElement, options: AppOptions = {}): AppHandle
 
   sampleLink.addEventListener('click', (event) => {
     event.preventDefault();
-    running = showSample();
+    startSample();
   });
   scanButton.addEventListener('click', () => {
     if (scanButton.disabled) return;
     running = scanLive();
   });
+
+  // The single entry point for the sample scan: link click, first load and `hashchange`.
+  // A sample scan already in flight is reused, so no duplicate scan starts.
+  let sampleInFlight = false;
+  function startSample(): void {
+    if (sampleInFlight) return;
+    sampleInFlight = true;
+    running = showSample().finally(() => {
+      sampleInFlight = false;
+    });
+  }
+  function startFromHash(): void {
+    if (window.location.hash === '#sample') startSample();
+  }
+  window.addEventListener('hashchange', startFromHash);
 
   const intro = el('p');
   intro.appendChild(sampleLink);
@@ -162,5 +177,6 @@ export function mountApp(root: HTMLElement, options: AppOptions = {}): AppHandle
     view,
   );
 
+  startFromHash();
   return { whenIdle: () => running };
 }

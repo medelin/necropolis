@@ -1,0 +1,39 @@
+/* SPDX-License-Identifier: AGPL-3.0-only */
+/* Static look of the orbit scene. Tokens only. No animation here (motion arrives with task 10). */
+
+#scene { margin: 0 0 1rem; }
+
+svg.scene {
+  display: block;
+  width: 100%;
+  height: auto;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background:
+    radial-gradient(ellipse at 50% 0%, var(--nebula) 0%, transparent 65%),
+    var(--void);
+}
+
+svg.scene text { font-family: var(--font-mono); }
+svg.scene .band-label {
+  font-family: var(--font-display);
+  letter-spacing: 0.04em;
+}
+
+svg.scene .planet { filter: drop-shadow(0 0 4px var(--spectre)); }
+
+.scene-object { cursor: pointer; outline: none; }
+.scene-object .hit { pointer-events: all; }
+.scene-object:focus-visible .hit {
+  stroke: var(--running);
+  stroke-width: 3;
+  rx: 6;
+}
+
+/* Above 60 objects in a band the names show only on focus or hover. */
+.scene-object.is-compact .ship-label { opacity: 0; }
+.scene-object.is-compact:focus .ship-label,
+.scene-object.is-compact:hover .ship-label { opacity: 1; }
+
+.scene-object .engine-glow { filter: blur(2px); }
+.scene-object .buoy-glow { filter: blur(3px); }

@@ -40,7 +40,7 @@ Who and what wrote each part of this repository (the owner, the Kiro agent, and 
 
 ## Assets and licences
 
-Code is licensed under AGPL-3.0-only (see `LICENSE`). Non-code assets in `assets/` and `web/assets/` are licensed under CC BY-SA 4.0 (see `LICENSE-ASSETS.md`). Third-party fonts keep their own licences (SIL OFL 1.1), with licence texts in `LICENSES/`.
+Code is licensed under AGPL-3.0-only (see `LICENSE`). Non-code assets in `assets/` and `packages/web/assets/` are licensed under CC BY-SA 4.0 (see `LICENSE-ASSETS.md`). Third-party fonts keep their own licences (SIL OFL 1.1), with licence texts in `LICENSES/`.
 
 ## Trademarks
 

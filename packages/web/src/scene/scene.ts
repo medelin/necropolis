@@ -1,75 +1,55 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
-import type { AuditResult, ScoredPackage, State } from '@necropolis/core';
+import type { AuditResult } from '@necropolis/core';
 import { svgEl } from '../dom';
 import { layout } from './layout';
-import type { LayoutVariant, SceneObject } from './layout';
+import type { LayoutVariant } from './layout';
+import { LABEL_SIZE, buildShip } from './shapes';
 
-/** Names longer than this are cut with an ellipsis in the scene; the full name is in the tooltip. */
-const MAX_LABEL_CHARS = 16;
-/** Smallest label size, in viewBox units (design-system.md: 13 px). */
-const LABEL_SIZE = 13;
-/** Placeholder radius at scale 1 (56 px object). Final shapes arrive in task 6. */
-const PLACEHOLDER_RADIUS = 28;
+/** Fixed seed so the star layers are identical on every render (design-system.md). */
+const STAR_SEED = 0x6e65;
+/** Star layers: count, radius, opacity. Three layers, back to front. */
+const STAR_LAYERS = [
+  { count: 40, r: 0.8, opacity: 0.35 },
+  { count: 24, r: 1.2, opacity: 0.55 },
+  { count: 10, r: 1.8, opacity: 0.8 },
+] as const;
 
-const STATE_TEXT: Record<State, string> = {
-  alive: 'in formation',
-  adrift: 'adrift',
-  wreck: 'wreck',
-  unknown: 'no signal',
-};
-
-function labelFor(name: string): string {
-  return name.length > MAX_LABEL_CHARS ? `${name.slice(0, MAX_LABEL_CHARS - 1)}…` : name;
+/** Small deterministic generator (LCG); no Math.random so the scene never changes between renders. */
+function lcg(seed: number): () => number {
+  let s = seed >>> 0;
+  return () => {
+    s = (Math.imul(s, 1664525) + 1013904223) >>> 0;
+    return s / 0x100000000;
+  };
 }
 
-function describePackage(pkg: ScoredPackage): string {
-  const parts = [pkg.entry.name, STATE_TEXT[pkg.state]];
-  if (pkg.contaminated) {
-    parts.push(pkg.advisoryCount === 1 ? '1 advisory' : `${pkg.advisoryCount} advisories`);
-  }
-  return parts.join(', ');
-}
-
-function buildObject(obj: SceneObject): SVGGElement {
-  const { pkg } = obj;
-  const name = pkg.entry.name;
-  const r = PLACEHOLDER_RADIUS * obj.scale;
-  const g = svgEl('g', {
-    role: 'button',
-    tabindex: '0',
-    class: `scene-object state-${pkg.state}`,
-    'data-package': name,
-    'data-state': pkg.state,
-    'data-band': obj.bandId,
-    'aria-label': describePackage(pkg),
-    transform: `translate(${obj.x.toFixed(2)} ${obj.y.toFixed(2)})`,
+function buildStars(width: number, height: number, variant: LayoutVariant): SVGGElement {
+  const rand = lcg(STAR_SEED);
+  const stars = svgEl('g', { class: 'stars', 'aria-hidden': 'true' });
+  const scale = variant === 'wide' ? 1 : 0.6;
+  STAR_LAYERS.forEach((layer, index) => {
+    const g = svgEl('g', { class: `star-layer star-layer-${index + 1}` });
+    const n = Math.round(layer.count * scale);
+    for (let i = 0; i < n; i++) {
+      g.appendChild(
+        svgEl('circle', {
+          cx: (rand() * width).toFixed(1),
+          cy: (rand() * height * 0.9).toFixed(1),
+          r: String(layer.r),
+          style: 'fill:var(--text)',
+          'fill-opacity': String(layer.opacity),
+        }),
+      );
+    }
+    stars.appendChild(g);
   });
-  g.appendChild(svgEl('title', {}, name));
-  g.appendChild(
-    svgEl('circle', {
-      r: r.toFixed(2),
-      style: 'fill:var(--panel,#0e1424);stroke:var(--hull,#aab3c5);stroke-width:2',
-    }),
-  );
-  g.appendChild(
-    svgEl(
-      'text',
-      {
-        y: (r + LABEL_SIZE + 2).toFixed(2),
-        'text-anchor': 'middle',
-        'font-size': String(LABEL_SIZE),
-        style: 'fill:var(--text,#e8ecf5);font-family:"IBM Plex Mono",monospace',
-      },
-      labelFor(name),
-    ),
-  );
-  return g;
+  return stars;
 }
 
 /**
  * Build the orbit scene as an SVG. Bands appear in DOM order formation, adrift, wreck,
- * no signal, so tab order follows the bands. Objects are labelled placeholders.
+ * no signal, so tab order follows the bands. Each package is a `buildShip` group.
  */
 export function buildScene(result: AuditResult, variant: LayoutVariant): SVGSVGElement {
   const model = layout(result, variant);
@@ -82,22 +62,40 @@ export function buildScene(result: AuditResult, variant: LayoutVariant): SVGSVGE
     preserveAspectRatio: 'xMidYMid meet',
   });
 
-  // Planet arc rising from the bottom edge, with a thin glow.
+  svg.appendChild(buildStars(model.width, model.height, variant));
+
+  // Dark planet arc rising from the bottom edge, with a thin glow.
   const w = model.width;
   const h = model.height;
-  const arc = `M ${-w * 0.1} ${h} Q ${w / 2} ${h * 0.84} ${w * 1.1} ${h} Z`;
+  const rise = Math.min(h * 0.16, 140);
+  const arc = `M ${-w * 0.1} ${h} Q ${w / 2} ${h - rise} ${w * 1.1} ${h} Z`;
   svg.appendChild(
     svgEl('path', {
       d: arc,
       class: 'planet',
-      style: 'fill:var(--void,#05070d);stroke:var(--spectre,#b79cff);stroke-width:1.5;stroke-opacity:0.6',
+      style: 'fill:var(--void);stroke:var(--spectre);stroke-width:1.5',
+      'stroke-opacity': '0.6',
     }),
   );
 
   for (const band of model.bands) {
     const group = svgEl('g', { class: `band band-${band.id}`, 'data-band': band.id });
+    const r = band.region;
+    group.appendChild(
+      svgEl('rect', {
+        x: String(r.x),
+        y: (r.y + 2).toFixed(1),
+        width: String(r.width - 4),
+        height: Math.max(0, r.height - 4).toFixed(1),
+        rx: '10',
+        class: 'band-frame',
+        'aria-hidden': 'true',
+        style: 'fill:none;stroke:var(--line);stroke-width:1',
+        'stroke-opacity': '0.6',
+      }),
+    );
     const labelX = 8;
-    const labelY = band.region.y + 22;
+    const labelY = r.y + 24;
     group.appendChild(
       svgEl(
         'text',
@@ -106,7 +104,7 @@ export function buildScene(result: AuditResult, variant: LayoutVariant): SVGSVGE
           y: String(labelY),
           class: 'band-label',
           'font-size': String(LABEL_SIZE),
-          style: 'fill:var(--muted,#9aa3b8)',
+          style: 'fill:var(--muted)',
         },
         band.label,
       ),
@@ -120,12 +118,12 @@ export function buildScene(result: AuditResult, variant: LayoutVariant): SVGSVGE
           class: 'band-count',
           'data-band': band.id,
           'font-size': String(LABEL_SIZE),
-          style: 'fill:var(--text,#e8ecf5);font-family:"IBM Plex Mono",monospace',
+          style: 'fill:var(--text)',
         },
         String(band.count),
       ),
     );
-    for (const obj of band.objects) group.appendChild(buildObject(obj));
+    for (const obj of band.objects) group.appendChild(buildShip(obj.pkg, obj));
     svg.appendChild(group);
   }
   return svg;
