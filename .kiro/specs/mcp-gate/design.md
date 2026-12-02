@@ -466,15 +466,15 @@ necropolis: blocked <name>[@<version>] — <state-label>
   [contaminated: <n> advisories (●●○ ring <ringCount>) — <id-1>, <id-2>, ...]
   [successor: <successor.name> — suggested, see <successor.source_url>]
 
-[when the first Blocked_Package has a successor:]
+[closing, one line per Blocked_Package that has a successor, in command-line order:]
 Install <successor.name> instead.
 
-[when no Blocked_Package has a successor:]
+[for each Blocked_Package without a successor (only these are named):]
 Leave "<name>" uninstalled. Tell the user the evidence above and propose
 that the user choose an alternative before anything is installed.
 ```
 
-Concretely, for two or more blocked packages the header line and body repeat per package, then one closing line covers the whole command line (it is the agent-facing instruction, not per-package). With a successor, the message names exactly one: the successor of the first Blocked_Package in command-line order, and its last sentence is exactly "Install <successor> instead." (Req 5.4, A9). Each Blocked_Package still prints its own successor line with its source URL (Req 5.2), but "Install … instead." appears once, for the first Blocked_Package only.
+Owner ruling of 2 December 2026: for two or more blocked packages the header line and body repeat per package, and every Blocked_Package that has a successor prints its own successor line with its source URL (Req 5.2). The closing instruction then holds one sentence "Install <successor> instead." per Blocked_Package that has a successor, in command-line order (Req 5.4). With a single blocked package the message is unchanged: it names exactly one successor and its last sentence is exactly "Install <successor> instead." (A9). When some blocked packages have no successor, the leave-uninstalled sentence (Req 5.5) follows the "Install … instead." sentences and names only those packages. The "Install … instead." sentences come last when every blocked package has a successor.
 
 **State label mapping** (Req 5.1, 5.6; reuses `core-analysis`'s epitaph/label vocabulary, not a new one):
 
@@ -620,7 +620,7 @@ The command line arrives only on stdin and is treated as text. It is never place
 - `timeout: 15` sits above the 10-second per-request Core timeout (`AbortSignal.timeout(10_000)` in `core-analysis`) plus process start. A slow registry therefore cannot stall the agent for the 60-second default.
 - Fail_Open (Req 8.5): if Node or the gate cannot start, the process exits non-zero with a code other than 2, and A4 shows that such an exit does not block. The design does not rely on any documented behaviour for this case. What a hook timeout does to the call is not verified (Risk 2).
 - Exit codes of `hook-check`: 0 allow, 2 block. It never uses 1.
-- The block message is written for the agent (A9). When the first blocked package has a successor, it names exactly one successor and ends with "Install <successor> instead." (Req 5.4). When none has one, it ends with the leave-uninstalled sentence (Req 5.5). See "Message Format".
+- The block message is written for the agent (A9). With one blocked package that has a successor, it names exactly one successor and ends with "Install <successor> instead."; with several blocked packages it lists every one with its successor and ends with one such sentence per successor (Req 5.4, owner ruling of 2 December 2026). When none has one, it ends with the leave-uninstalled sentence (Req 5.5). See "Message Format".
 - The probe observed that an agent which reads the hook script first may skip the blocked attempt and install the successor directly. That outcome is acceptable and needs no design change; the demo script records more than one take.
 
 ### `.kiro/hooks/report-on-stop.json`

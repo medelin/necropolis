@@ -1,0 +1,16 @@
+{
+  "version": "v1",
+  "hooks": [
+    {
+      "name": "deps-gate",
+      "description": "Blocks installs of dead or contaminated packages and names a successor",
+      "trigger": "PreToolUse",
+      "matcher": "shell",
+      "action": {
+        "type": "command",
+        "command": "node packages/gate/bin/gate.js hook-check"
+      },
+      "timeout": 15
+    }
+  ]
+}

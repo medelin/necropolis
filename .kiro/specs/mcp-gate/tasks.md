@@ -77,13 +77,13 @@ The hook contract was verified by an external probe on 2 December 2026 (task 1, 
     - _Requirements: 6.7, 6.8_
 
 - [ ] 4. Gate verdict on fixtures
-  - [ ] 4.1 Implement `packages/gate/src/validate-name.ts` with `validatePypiName`, `validateNpmName` and `validateVersion`
+  - [x] 4.1 Implement `packages/gate/src/validate-name.ts` with `validatePypiName`, `validateNpmName` and `validateVersion`
     - PEP 503 normalisation then the PEP 508 name check; npm lowercase check with the 214-character ceiling counted on the full `@scope/name`; discard a version that is not an exact version of its ecosystem and return a Note
     - Pure functions with no `node:*` import
     - Unit tests in `validate-name.test.ts`: leading dot, 215-character name, uppercase scope, normalisation of `_` and `.`, a range as version
     - _Requirements: 2.1, 2.2, 2.4_
 
-  - [ ] 4.2 Implement `packages/gate/src/types.ts` and `packages/gate/src/gate.ts` exporting `runGate(commandLine, deps)`
+  - [x] 4.2 Implement `packages/gate/src/types.ts` and `packages/gate/src/gate.ts` exporting `runGate(commandLine, deps)`
     - Call `parseCommandLine`, validate each request, call `checkPackage` only for valid requests, and build `PackageCheck` and `GateResult` as in the design
     - `isBlocked`: `wreck` or `contaminated` blocks; `alive`, `adrift`, `unknown` and `invalid` do not. The verdict is `block` iff any check is blocked.
     - Record a Note for each invalid name, for state `unknown` ("no signal" plus the failure evidence), and for a package with no pinned version ("not checked for vulnerabilities"). A top-level try/catch sets verdict `allow` and `internalError`.
@@ -109,7 +109,7 @@ The hook contract was verified by an external probe on 2 December 2026 (task 1, 
     - File: `packages/gate/src/gate.failopen.property.test.ts`
     - **Validates: Requirements 4.1, 4.2, 4.3**
 
-  - [ ] 4.6 Implement `packages/gate/src/render.ts` exporting `renderBlockMessage`, `renderAllowNotes` and `renderJson`
+  - [x] 4.6 Implement `packages/gate/src/render.ts` exporting `renderBlockMessage`, `renderAllowNotes` and `renderJson`
     - Use the design's block-message template and state-label table. `plainText` strips control characters and caps each line at 300 characters.
     - Print a source URL only when it is non-empty, otherwise print `(link withheld)`. Print the successor as a suggestion with its source, the contamination count, ring count and advisory ids, and the closing instruction for the with-successor and no-successor cases.
     - The word "dead" appears only for an explicit signal (`deprecated`, `yanked`, `inactive`); age alone renders as "silent since <year>" or "presumed lost"
@@ -122,17 +122,17 @@ The hook contract was verified by an external probe on 2 December 2026 (task 1, 
     - File: `packages/gate/src/render.property.test.ts`
     - **Validates: Requirements 5.7, 5.8**
 
-  - [ ] 4.8 Implement `packages/gate/src/node-deps.ts` (fixture mode and Node `fetch`/clock only) and the real `packages/gate/src/cli.ts`
+  - [x] 4.8 Implement `packages/gate/src/node-deps.ts` (fixture mode and Node `fetch`/clock only) and the real `packages/gate/src/cli.ts`
     - `node-deps.ts`: build `CoreDeps` with `fixtureMode` when `NECROPOLIS_FIXTURES=1` and a no-op `Cache`; the live cache arrives in task 7
     - `cli.ts`: `gate "<command line>"` (argument or stdin), `gate check <pypi|npm> <name>[@version]`, and `--json`. Block → message on stderr, exit 2. Allow → Notes on stderr, exit 0. Usage error on a manual subcommand → usage on stderr, exit 1. An internal error → Note, exit 0.
     - CLI acceptance tests in `cli.test.ts` run `runGate` or the CLI entry in-process in fixture mode with the clock set to the fixture `capturedAt`: `npm install request` blocks with successor `got` and its source, `pip install nose` blocks with successor `pytest` and its source, `npm install undici` allows, a chained `npm install left-pad && pip install flask` blocks, `gate check npm request` blocks, a bad ecosystem exits 1. No test issues a network request.
     - _Requirements: 5.9, 5.10, 5.11, 6.4, 6.5, 6.6, 6.8, 7.1, 7.3, 7.4, 8.9, 8.10_
 
-- [ ] 5. Checkpoint - Ensure all tests pass
+- [x] 5. Checkpoint - Ensure all tests pass
   - Ensure all tests pass, ask the user if questions arise.
 
 - [ ] 6. Wire `deps-gate` to the gate CLI
-  - [ ] 6.1 Add the `hook-check` subcommand in `packages/gate/src/hook-check.ts` and register it in `cli.ts`
+  - [x] 6.1 Add the `hook-check` subcommand in `packages/gate/src/hook-check.ts` and register it in `cli.ts`
     - Read the hook event JSON from stdin. Take the command line from `tool_input.command`; take the working directory from `tool_input.cwd`, or from the top-level `cwd` when `tool_input.cwd` is null or absent. Never pass the command line through a shell or an argv expansion.
     - Parse the whole string with `parseCommandLine` before loading anything else. When it returns no Install_Request and no Note, exit 0 at once, without importing the Core, the file cache or the network code (the hook fires for every shell call).
     - Otherwise run `runGate`. Block → `renderBlockMessage` on stderr, exit 2. Allow → Notes on stderr, exit 0. Any failure of the subcommand itself, including unparseable stdin or a failure while loading modules → Note, exit 0. `hook-check` never exits 1, because exit 1 does not block.
@@ -148,14 +148,14 @@ The hook contract was verified by an external probe on 2 December 2026 (task 1, 
       - no case ever exits 1
     - _Requirements: 8.2, 8.3, 8.4, 8.5, 8.7, 8.8_
 
-  - [ ] 6.2 Create `.kiro/hooks/deps-gate.json`
+  - [x] 6.2 Create `.kiro/hooks/deps-gate.json`
     - Content as in the design's "Hook Files" section: `version` `v1`, one hook named `deps-gate`, trigger `PreToolUse`, matcher `shell`, action type `command` with the command `node packages/gate/bin/gate.js hook-check`, timeout 15. The relative path resolves because the command runs with the workspace root as working directory. No `NECROPOLIS_FIXTURES` plumbing: the hook inherits the Kiro process environment.
     - Add a test that parses the file and asserts: name, trigger `PreToolUse`, matcher `shell`, action type `command`, the command string, timeout 15, and that the command references no `packages/mcp` path
     - Do not edit `.gitignore`; `.kiro` must stay tracked
     - After this task `npm install request` and `pip install nose` are blocked and `npm install undici` passes in a Kiro CLI v3 session
     - _Requirements: 8.1, 8.6, 8.9, 8.10_
 
-  - [ ] 6.3 Write the enforcement section of `docs/architecture.md`
+  - [x] 6.3 Write the enforcement section of `docs/architecture.md`
     - Create `docs/architecture.md` if it does not exist. Describe the hook flow (hook → `gate hook-check` → Core), exit code 2 as the only blocking code, and the verified kiro-cli 3.8.1 behaviour: the hook loads only in the v3 engine, so scripted sessions use `--v3 --trust-workspace`, and a v2 session silently skips it.
     - State that enforcement in the Kiro IDE is NOT YET VERIFIED (A5). Add a short manual verification checklist for a person to run in the IDE: the hook loads, matcher `shell` matches, stdin carries `tool_input.command`, exit 2 blocks, exit 1 does not. Mark it as not yet run. This is documentation only; no task runs it.
     - State that no fallback agent hook exists. If the manual IDE check later fails, a Fallback_Hook (Requirement 8.12) is added then, and the document must say enforcement on that surface depends on the agent following the prompt (Requirement 8.13).
