@@ -79,11 +79,13 @@ packages/gate/
 │   ├── render.ts                # message templates, escaping (pure) → Req 5
 │   ├── file-cache.ts            # Node Cache impl: ~/.cache/necropolis/ → Req 6
 │   ├── node-deps.ts             # Node CoreDeps factory (fetch/clock/cache/fixtureMode)
+│   ├── git.ts                   # the single hardened git helper: runGit, GIT_HARDENING_ARGS, gitEnv → Req 9.11
 │   └── types.ts                 # Install_Request, Verdict, GateResult
 └── (tests) *.test.ts next to each module above
 ```
 
 - `parse-command.ts` and `validate-name.ts` are pure string → data functions with no imports from `node:*`; they are unit- and property-tested without a Node runtime assumption, matching the project's "pure engine" style even though they ship inside the Node-only `gate` package.
+- `git.ts` is Node-only (`node:child_process`, `node:fs`, `node:path`). Its test is `git.test.ts`, next to it like every other module.
 - `node-deps.ts`, `file-cache.ts`, `bin/gate.js` and `cli.ts` are Node-only (use `node:fs`, `node:os`, `process.argv`, `process.exit`).
 - `gate.ts` is the seam: it calls the pure parser/validator, then calls `@necropolis/core`'s `audit`-adjacent per-package lookup (see "Core entry point used by the gate" below), then calls the pure `render.ts`.
 
@@ -648,6 +650,17 @@ The command line arrives only on stdin and is treated as text. It is never place
 - The file format is the one verified in A1, and the `Stop` command hook was verified on kiro-cli 3.8.1 with a recorded event (A6): stdin carries `session_id`, `hook_event_name` and `cwd` only, and it fired once for the one recorded turn. The Kiro IDE and `agent`-type hooks are not verified.
 - `journal-entry` is a subcommand of the same `gate` CLI, so there is one bin. It exits 0 in all cases: this hook has nothing to block, and an exit code other than 2 must not be read as a decision.
 
+#### Git trust boundary and hardening (Req 9.11)
+
+- **(a) Trusted root and event `cwd`.** The trusted root is `ctx.cwd`, the directory the hook process runs in, resolved with `realpath`. The `cwd` from the Stop event is used only if its `realpath` (symlinks followed, `..` normalised, relative values resolved against the trusted root) equals the trusted root or lies inside it, meaning `path.relative(root, candidate)` neither starts with `..` nor is absolute. A missing or non-string event `cwd` means the trusted root. An unresolvable, NUL-containing or outside `cwd` means no git process is started and the git-derived fields are left out. Nothing is appended, a one-line note goes to stderr, and the exit code is 0.
+- **(b) Reason.** A repository-controlled git configuration (`core.fsmonitor`, `core.hooksPath`, `diff.external`, `core.pager`) can run commands. The hook must therefore not run git in a directory that the hook process was not started in.
+- **(c) One hardened entry point.** All git calls go through `runGit` in `git.ts`, which runs `git --no-optional-locks -c core.fsmonitor=false -c core.hooksPath=/dev/null -c diff.external= -c core.pager=cat <subcommand…>` (the `-c` flags and `--no-optional-locks` are `GIT_HARDENING_ARGS`).
+  - It uses `spawn` with `shell: false` and stdin ignored.
+  - The environment is built by `gitEnv` and is exactly `PATH` plus `GIT_CONFIG_NOSYSTEM=1`, `GIT_CONFIG_GLOBAL=/dev/null` and `GIT_TERMINAL_PROMPT=0`.
+  - Each call has a 3 s limit and the whole hook run has a 7 s total; the budget lives in `journal.ts`. On expiry the child gets SIGKILL and the call rejects immediately, without waiting for the process to exit.
+  - Output is capped at 8 MiB.
+- **(d) Residual risk.** Inside the trusted workspace the repository's own git config is still read, and only the four keys listed above are overridden. Other command-running keys are not enumerated, so the workspace itself must be trusted.
+
 ### Fallback_Hook (not created now)
 
 No `deps-gate-agent.json` file exists in this design's deliverables. Requirement 8.12 creates it only after the IDE check (A5) in task 6.3 has run and the `command` hook has failed there, and then only for the failing surface. Its shape, if needed, is an `agent`-type action whose static prompt tells the agent to run `node packages/gate/bin/gate.js` on an install command before running it, to stop on exit code 2, to tell the user the evidence, and to propose the successor. The trigger for an `agent`-type hook is itself unverified (A6), so the task that creates it chooses and verifies the trigger first. `docs/architecture.md` then states that enforcement on that surface depends on the agent following the prompt and is not a hard block (Req 8.13). On kiro-cli 3.8.1 the `command` hook is a hard block and needs no fallback.
@@ -780,12 +793,14 @@ await server.connect(new StdioServerTransport());
 {
   "mcpServers": {
     "necropolis-mcp": {
-      "command": "necropolis-mcp",
-      "args": []
+      "command": "node",
+      "args": ["packages/mcp/bin/necropolis-mcp.js"]
     }
   }
 }
 ```
+
+Workspace bins are not on `PATH`, so the entry runs the bin shim through `node`. The file is created by `kiro-cli mcp add --scope workspace`.
 
 No secrets, tokens, or credentials — the server needs none, since PyPI, npm and OSV.dev are all unauthenticated public APIs (`tech.md`). `NECROPOLIS_FIXTURES` is read from the ambient environment the MCP client launches the server with, not stored in this file.
 

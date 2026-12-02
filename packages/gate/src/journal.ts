@@ -7,18 +7,19 @@
 // files changed in the working tree since the last commit (`git status`), and the tasks
 // whose checkbox went `[ ]` -> `[x]` since HEAD. A turn with neither a changed file nor a
 // completed task appends nothing (no entry, no file). The raw event and environment values
-// are never written. The journal is append-only (Req 9.4) and gets a title line when
+// are never written. Git runs only in the trusted workspace root (ctx.cwd) or a directory
+// inside it, and only through the hardened helper in git.ts; an event cwd that resolves
+// elsewhere skips the git-derived sections. The journal is append-only (Req 9.4) and gets a title line when
 // missing (Req 9.5). The command always exits 0.
 //
 // Opt-in `--record-event <path>` (or NECROPOLIS_RECORD_STOP_EVENT=<path>) writes a
 // sanitised "event shape". The committed hook never uses it.
 
-import { execFile } from 'node:child_process';
-import { statSync } from 'node:fs';
-import { appendFile, mkdir, readFile, writeFile } from 'node:fs/promises';
-import { dirname, relative, resolve, sep } from 'node:path';
+import { appendFile, mkdir, readFile, realpath, writeFile } from 'node:fs/promises';
+import { dirname, isAbsolute, relative, resolve, sep } from 'node:path';
 import type { Clock } from '@necropolis/core';
 import type { Ctx } from './cli.js';
+import { GIT_CALL_TIMEOUT_MS, runGit } from './git.js';
 
 export const JOURNAL_TITLE = '# Kiro Journal\n\n';
 export const DEFAULT_JOURNAL_PATH = 'docs/kiro-journal.md';
@@ -28,7 +29,7 @@ export const MAX_FILES = 20;
 export const MAX_NAME = 120;
 export const MAX_TASKS = 10;
 export const MAX_TITLE = 80;
-export const GIT_CALL_TIMEOUT_MS = 3000;
+export { GIT_CALL_TIMEOUT_MS };
 export const GIT_TOTAL_BUDGET_MS = 7000;
 const SESSION_PREFIX = 8;
 
@@ -45,23 +46,14 @@ const TASK_LINE = /^\s*- \[([ xX~-])\]\s+(\d+(?:\.\d+)*)\.?\s+(.*)$/;
 /** Runs `git <args>` in `cwd` and returns stdout. Rejects on any failure (missing git, not a repo, timeout). */
 export type GitRunner = (args: string[], cwd: string) => Promise<string>;
 
-/** The real runner: execFile without a shell, per-call timeout and a total time budget. */
+/** The real runner: the hardened git helper plus a total time budget for the whole hook. */
 export function makeGitRunner(): GitRunner {
   const deadline = Date.now() + GIT_TOTAL_BUDGET_MS;
-  return (args, cwd) =>
-    new Promise<string>((res, rej) => {
-      const left = deadline - Date.now();
-      if (left <= 0) {
-        rej(new Error('git time budget exhausted'));
-        return;
-      }
-      execFile(
-        'git',
-        ['--no-optional-locks', ...args],
-        { cwd, timeout: Math.min(GIT_CALL_TIMEOUT_MS, left), maxBuffer: 8 * 1024 * 1024, encoding: 'utf8', windowsHide: true },
-        (err, stdout) => (err ? rej(err) : res(stdout)),
-      );
-    });
+  return async (args, cwd) => {
+    const left = deadline - Date.now();
+    if (left <= 0) throw new Error('git time budget exhausted');
+    return runGit(args, cwd, Math.min(GIT_CALL_TIMEOUT_MS, left));
+  };
 }
 
 export function stripControl(text: string): string {
@@ -112,13 +104,31 @@ export function completedTasks(before: string | null, after: string): { id: stri
   return done;
 }
 
-function usableDir(path: unknown): string | null {
-  if (typeof path !== 'string' || path === '' || path.includes('\0')) return null;
+async function realDir(path: string): Promise<string | null> {
+  if (path === '' || path.includes('\0')) return null;
   try {
-    return statSync(path).isDirectory() ? path : null;
+    return await realpath(path);
   } catch {
     return null;
   }
+}
+
+/**
+ * The directory git may run in, or `null` to skip git. `trusted` is the directory the hook
+ * process runs in (ctx.cwd), never a value from the event. A missing or non-string event cwd
+ * means the trusted root; otherwise the event cwd must resolve (symlinks followed, `..`
+ * normalised) to the trusted root or a directory inside it.
+ */
+export async function trustedGitCwd(eventCwd: unknown, trusted: string): Promise<string | null> {
+  const root = await realDir(trusted);
+  if (root === null) return null;
+  if (typeof eventCwd !== 'string') return root;
+  const target = await realDir(resolve(root, eventCwd));
+  if (target === null) return null;
+  const rel = relative(root, target);
+  if (rel === '') return target;
+  if (rel === '..' || rel.startsWith(`..${sep}`) || isAbsolute(rel)) return null;
+  return target;
 }
 
 /** Collect the facts about the turn from git. Rejects when git is unavailable. */
@@ -311,8 +321,11 @@ export async function journalEntry(
       // malformed stdin: no event fields, the git facts still apply
     }
     const fields = typeof event === 'object' && event !== null ? (event as Record<string, unknown>) : {};
-    const cwd = usableDir(fields.cwd) ?? usableDir(ctx.cwd ?? process.cwd());
-    if (cwd === null) return 0;
+    const cwd = await trustedGitCwd(fields.cwd, ctx.cwd ?? process.cwd());
+    if (cwd === null) {
+      note('journal-entry: event cwd is outside the workspace; git was not run');
+      return 0;
+    }
     const facts = await collectFacts(git ?? makeGitRunner(), cwd, journalPath);
     const entry = formatEntry(clock, facts, fields.session_id, env);
     if (entry !== null) await appendJournalEntry(journalPath, entry);

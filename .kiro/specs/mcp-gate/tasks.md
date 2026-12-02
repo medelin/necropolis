@@ -203,10 +203,16 @@ The hook contract was verified by an external probe on 2 December 2026 (task 1, 
     - One-time cleanup: `docs/kiro-journal.md` reset to its title line.
     - _Requirements: 9.2, 9.3, 9.6, 9.7, 9.8, 9.9, 9.10_
 
+  - [x] 8.4 Harden git use in the `report-on-stop` hook (security fix)
+    - Done: new `packages/gate/src/git.ts` is the only place that starts git (`runGit`: `--no-optional-locks -c core.fsmonitor=false -c core.hooksPath=/dev/null -c diff.external= -c core.pager=cat` before the subcommand, `spawn` without shell, environment `PATH` plus `GIT_CONFIG_NOSYSTEM=1`, `GIT_CONFIG_GLOBAL=/dev/null`, `GIT_TERMINAL_PROMPT=0`, 3 s per call, SIGKILL on expiry); `journal.ts` no longer calls `execFile`.
+    - Done: `trustedGitCwd` runs git only when the event `cwd` resolves with `realpath` to the trusted root (`ctx.cwd`) or inside it; missing or non-string `cwd` means the trusted root; otherwise no git process, nothing appended, exit 0.
+    - Tests in `git.test.ts` (hardening arguments and environment, hanging fake git killed on timeout) and `journal.test.ts` (sibling temp repo, `/`, `..` escape, escaping symlink start no git; a `core.fsmonitor` marker script does not run in the trusted workspace; hanging git still exits 0). The existing fixture-event test changed: a redacted, nonexistent event `cwd` now skips git instead of falling back to `ctx.cwd`.
+    - _Requirements: 9.6, 9.9, 9.11_
+
 - [x] 9. Checkpoint - Ensure all tests pass
   - Ensure all tests pass, ask the user if questions arise.
 
-- [ ] 10. MCP server (droppable; delete this task and `packages/mcp` without affecting tasks 1–8)
+- [x] 10. MCP server (droppable; delete this task and `packages/mcp` without affecting tasks 1–8)
   - [x]* 10.1 Scaffold `packages/mcp` and implement the `check_package` tool
     - Create `packages/mcp/package.json` (name `@necropolis/mcp`, dependencies `@necropolis/core` and `@modelcontextprotocol/sdk`, `bin: { "necropolis-mcp": "./bin/necropolis-mcp.js" }`), `tsconfig.json`, `vitest.config.ts`, the one-line shim `bin/necropolis-mcp.js`, and add `packages/mcp` to the root workspaces array
     - Add `@modelcontextprotocol/sdk` (MIT) to `docs/third-party.md`
@@ -215,13 +221,14 @@ The hook contract was verified by an external probe on 2 December 2026 (task 1, 
     - Tests with the SDK linked in-memory transport in fixture mode: `request` → `wreck` with evidence and successor `got`; `undici` → `alive`; invalid ecosystem or name → tool error and the server keeps serving; one smoke test spawns `bin/necropolis-mcp.js` over real stdio in fixture mode and makes one `check_package` call
     - _Requirements: 10.1, 10.2, 10.4, 10.5, 10.6, 10.7, 11.1, 11.2, 11.3, 11.4_
 
-  - [-]* 10.2 Implement the `audit_manifest` tool and register the server in `.kiro/settings/mcp.json`
+  - [x]* 10.2 Implement the `audit_manifest` tool and register the server in `.kiro/settings/mcp.json`
     - `src/tools/audit-manifest.ts`: input `kind` plus exactly one of `content` or `path`; returns the Core `AuditResult` and the Core Markdown report; an unreadable `path` or invalid input → tool error, server keeps running
     - Create or update `.kiro/settings/mcp.json` to register `necropolis-mcp` with `command` and `args` only (`node` with `packages/mcp/bin/necropolis-mcp.js`, since workspace bins are not on `PATH`), no `env`, no secret, token or credential. Keep any server already registered there.
+    - Registration done by the operator with `kiro-cli mcp add --name necropolis-mcp --scope workspace --command node --args packages/mcp/bin/necropolis-mcp.js` (the agent cannot write under `.kiro/settings/` because of the `kiro-scope` rule); the empty `env` key the command added was removed, so the file holds `command` and `args` only; the repository test passes and `kiro-cli mcp list` shows the server. End-to-end stdio proof (fixture mode, 2 Dec 2026): initialize, tools/list (`check_package`, `audit_manifest`), `check_package` npm `request` → `wreck` with successor `got`, `audit_manifest` of `fixtures/sample-package.json` → 6 alive, 2 adrift, 7 wreck, 4 contaminated.
     - Tests: in-memory transport audit of the sample manifest in `fixtures/` returns a result that validates against Core's `audit-schema.json` plus Markdown; both `content` and `path` forms work; neither or both given → tool error; a test that reads `.kiro/settings/mcp.json` and asserts it contains no `env`, `token`, `key` or `secret` field; a test that `packages/gate` source contains no import from `packages/mcp`
     - _Requirements: 10.3, 10.4, 10.6, 10.8, 10.9, 11.5, 11.7_
 
-- [ ] 11. Final checkpoint - Ensure all tests pass
+- [x] 11. Final checkpoint - Ensure all tests pass
   - Ensure all tests pass, ask the user if questions arise.
 
 ## Notes

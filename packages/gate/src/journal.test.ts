@@ -4,9 +4,9 @@
 
 import { execFileSync, spawnSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
-import { appendFile, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { appendFile, chmod, mkdir, mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { basename, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import fc from 'fast-check';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
@@ -19,6 +19,7 @@ import {
   MAX_NAME,
   parsePorcelainZ,
   sanitiseEvent,
+  type GitRunner,
 } from './journal.js';
 
 const GATE = fileURLToPath(new URL('../bin/gate.js', import.meta.url));
@@ -213,8 +214,11 @@ describe('journal-entry with a git working tree', () => {
     const fixture = JSON.parse(await readFile(FIXTURE_EVENT, 'utf8')) as { kiroVersion: string; event: unknown };
     expect(fixture.kiroVersion).toBe('kiro-cli 3.8.1');
     expect(Object.keys(fixture.event as object).sort()).toEqual(['cwd', 'hook_event_name', 'session_id']);
-    // The fixture's cwd is redacted and does not exist, so the working directory falls back to ctx.cwd.
-    const r = await run(JSON.stringify(fixture.event), [], KIRO_ENV);
+    // The fixture's cwd is redacted and does not exist: git is skipped and nothing is written.
+    const skipped = await run(JSON.stringify(fixture.event), [], KIRO_ENV);
+    expect(skipped.code).toBe(0);
+    expect(existsSync(journalFile())).toBe(false);
+    const r = await run(JSON.stringify({ ...(fixture.event as object), cwd: dir }), [], KIRO_ENV);
     expect(r.code).toBe(0);
     const text = await readJournal();
     expect(text).toContain('- **Session:** unknown');
@@ -252,6 +256,161 @@ describe('journal-entry with a git working tree', () => {
     expect(r.status).toBe(0);
     expect(await readJournal()).toContain('`a.txt`');
   });
+});
+
+describe('journal-entry trust boundary for the event cwd', () => {
+  let outside: string;
+  beforeEach(async () => {
+    await initRepo();
+    await writeFile(join(dir, 'inside.txt'), 'x');
+    outside = await mkdtemp(join(tmpdir(), 'necropolis-outside-'));
+  });
+  afterEach(async () => {
+    await rm(outside, { recursive: true, force: true });
+  });
+
+  function ctxFor(stdin: string, git?: GitRunner): { ctx: Ctx; err: string[] } {
+    const err: string[] = [];
+    return {
+      err,
+      ctx: {
+        args: [],
+        json: false,
+        deps: async () => {
+          throw new Error('unused');
+        },
+        readStdin: async () => stdin,
+        out: () => undefined,
+        err: (t) => void err.push(t),
+        env: KIRO_ENV,
+        clock,
+        cwd: dir,
+      },
+    };
+  }
+
+  /** A runner that records every call and delegates to nothing. */
+  function spy(): { calls: { args: string[]; cwd: string }[]; git: GitRunner } {
+    const calls: { args: string[]; cwd: string }[] = [];
+    return {
+      calls,
+      git: async (args, cwd) => {
+        calls.push({ args, cwd });
+        return args[0] === 'rev-parse' ? `${cwd}\n` : ' M leaked.txt\0';
+      },
+    };
+  }
+
+  async function expectSkipped(eventCwd: unknown): Promise<void> {
+    const s = spy();
+    const { ctx } = ctxFor(stopEvent({ cwd: eventCwd }));
+    expect(await journalEntry(ctx, journalFile(), s.git)).toBe(0);
+    expect(s.calls).toEqual([]);
+    expect(existsSync(journalFile())).toBe(false);
+  }
+
+  it('skips git for a sibling temporary repository', async () => {
+    await expectSkipped(outside);
+  });
+
+  it('skips git for the filesystem root', async () => {
+    await expectSkipped('/');
+  });
+
+  it('skips git for a ".." path that escapes the workspace', async () => {
+    await expectSkipped(join(dir, '..', basename(outside)));
+    await expectSkipped(join(dir, 'x', '..', '..'));
+    await expectSkipped(`${dir}/../${basename(outside)}`);
+  });
+
+  it('skips git for a symlink inside the workspace that points outside', async () => {
+    await symlink(outside, join(dir, 'link'));
+    await expectSkipped(join(dir, 'link'));
+  });
+
+  it('skips git for a nonexistent path or one with a NUL byte', async () => {
+    await expectSkipped(join(dir, 'does-not-exist'));
+    await expectSkipped(`${dir}\0/..`);
+  });
+
+  it('runs git for a subdirectory, and for a symlink that stays inside', async () => {
+    await mkdir(join(dir, 'sub'), { recursive: true });
+    await symlink(join(dir, 'sub'), join(dir, 'inner'));
+    for (const c of [join(dir, 'sub'), join(dir, 'inner'), join(dir, 'sub', '..', 'sub'), 'sub']) {
+      const s = spy();
+      const { ctx } = ctxFor(stopEvent({ cwd: c }));
+      await journalEntry(ctx, journalFile(), s.git);
+      expect(s.calls.length).toBeGreaterThan(0);
+      expect(s.calls[0]!.cwd.startsWith(dir)).toBe(true);
+    }
+  });
+
+  it('uses the trusted root for a missing or non-string event cwd', async () => {
+    for (const stdin of [JSON.stringify({ session_id: 'abc' }), stopEvent({ cwd: 5 }), stopEvent({ cwd: null }), '{bad']) {
+      const s = spy();
+      const { ctx } = ctxFor(stdin);
+      await journalEntry(ctx, journalFile(), s.git);
+      expect(s.calls[0]!.cwd).toBe(dir);
+    }
+  });
+
+  it('with the real runner, an outside cwd starts no git process and writes no git text', async () => {
+    const bin = join(dir, '..', `${basename(dir)}-fakebin`);
+    await mkdir(bin);
+    const marker = join(bin, 'git-was-run');
+    await writeFile(join(bin, 'git'), `#!/bin/sh\necho run >> "${marker}"\nexit 1\n`);
+    await chmod(join(bin, 'git'), 0o755);
+    const saved = process.env.PATH;
+    process.env.PATH = `${bin}:${saved}`;
+    try {
+      const { ctx } = ctxFor(stopEvent({ cwd: outside }));
+      expect(await journalEntry(ctx, journalFile())).toBe(0);
+      expect(existsSync(marker)).toBe(false);
+      expect(existsSync(journalFile())).toBe(false);
+      // Control: the same fake git is used when the cwd is trusted.
+      const trusted = ctxFor(stopEvent());
+      await journalEntry(trusted.ctx, journalFile());
+      expect(existsSync(marker)).toBe(true);
+    } finally {
+      process.env.PATH = saved;
+      await rm(bin, { recursive: true, force: true });
+    }
+  });
+
+  it('does not run a repository-configured core.fsmonitor command in the trusted workspace', async () => {
+    const marker = join(outside, 'fsmonitor-ran');
+    const script = join(outside, 'fsmon.sh');
+    await writeFile(script, `#!/bin/sh\necho run >> "${marker}"\nprintf '\\0'\n`);
+    await chmod(script, 0o755);
+    git('config', 'core.fsmonitor', script);
+    // Control: a plain, unhardened git status does run the configured command.
+    execFileSync('git', ['status', '--porcelain'], { cwd: dir, env: { ...process.env, GIT_CEILING_DIRECTORIES: tmpdir() } });
+    const controlRan = existsSync(marker);
+    await rm(marker, { force: true });
+    const { ctx } = ctxFor(stopEvent());
+    expect(await journalEntry(ctx, journalFile())).toBe(0);
+    expect(existsSync(marker)).toBe(false);
+    expect(await readJournal()).toContain('`inside.txt`');
+    expect(controlRan).toBe(true);
+  });
+
+  it('exits 0 and appends nothing when git hangs past the timeout', async () => {
+    const bin = join(outside, 'bin');
+    await mkdir(bin);
+    await writeFile(join(bin, 'git'), '#!/bin/sh\nexec sleep 30\n');
+    await chmod(join(bin, 'git'), 0o755);
+    const saved = process.env.PATH;
+    process.env.PATH = `${bin}:${saved}`;
+    try {
+      const { ctx } = ctxFor(stopEvent());
+      const t0 = Date.now();
+      expect(await journalEntry(ctx, journalFile())).toBe(0);
+      expect(Date.now() - t0).toBeLessThan(6000);
+      expect(existsSync(journalFile())).toBe(false);
+    } finally {
+      process.env.PATH = saved;
+    }
+  }, 15000);
 });
 
 describe('journal-entry without usable git', () => {
