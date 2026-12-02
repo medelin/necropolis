@@ -104,6 +104,15 @@ After each session the assistant ran the tests, type check and build itself befo
 | 51 | Tasks 14–15 of `orbit-scene` (sortable Manifest, star layers, scan line, extended layout properties, final checkpoint) and two defects the assistant saw on the deployed page (labels under 13 px on screens narrower than 1600 px, the empty band over the planet arc) | `src/scene/{stars,scanline}.ts`, 5 test files, edits to layout, scene, shapes, table, app, styles | 14.24 | web 339 tests pass; `8f1d7e4`. Checked on the deployed page: 30 objects, no overlap, smallest label 13.1 px |
 | 52 | second security review of the journal hook: repository-local filters, `textconv`, `core.sshCommand`, includes and submodules could still run commands during `git status`. Kiro wrote Requirements 9.12–9.16 and task 8.5, then stopped because its task executor refused to start the task | spec edits only | 5.57 | no code; continued in 53 |
 | 53 | same conversation (`--resume`), told to implement task 8.5 directly: a configuration check before any other git call, the skip entry "Git information skipped: the repository configuration is not trusted.", `--ignore-submodules=all` | `packages/gate/src/{git,journal}.ts` + tests, spec edits | 6.52 | gate 226 tests pass; `5e0b304` |
+| 54 | closing session: README brought up to date, `docs/architecture.md`, parent task checkboxes, the eight optional property tests of `mcp-gate` (2.4–2.6, 4.3–4.5, 4.7, 7.2) | `README.md`, `docs/architecture.md`, 8 test files, `packages/gate/src/render.ts` | 9.58 | gate 244 tests pass; `5f91478`. Property 9 found that the gate renderer could print an unvalidated URL; Kiro fixed the renderer |
+| 55 | third security review: the configuration check of session 53 missed the per-worktree configuration. Decision of the owner: the hooks execute no git and no other command. Kiro deleted `git.ts`, reads the branch from `.git/HEAD` as text and finds changed files with a bounded file walk; tests spy on every `child_process` export (Requirement 9.11 rewritten, task 8.6) | `packages/gate/src/{head-reader,bounded-walk}.ts`, `journal.ts`, 5 test files, `git.ts` and its test deleted, spec, README and architecture edits | 15.80 | core 276, gate 228, mcp 15, web 339 tests pass, `tsc` and build clean; `3a23606`. No non-test source file in the repository imports `child_process` |
+
+MCP verification (2 December 2026, 17:50 CET), run by the assistant in this repository with
+`NECROPOLIS_FIXTURES=1 kiro-cli chat --v3 --no-interactive --trust-workspace --trust-all-tools`:
+Kiro loaded `necropolis-mcp` from `.kiro/settings/mcp.json` and called both tools,
+`check_package` (npm `request`: wreck, successor `got`) and `audit_manifest`
+(`fixtures/sample-package.json`: 15 packages, 7 wrecks, 4 contaminated). The transcript is kept
+outside the repository.
 
 GitHub Pages: the owner set the Pages source to "GitHub Actions" in the repository settings on
 2 December 2026; the workflow from session 35 has deployed every push since.
