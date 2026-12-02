@@ -182,6 +182,20 @@
         "chatSessionId": "sess_6296d563-a1ca-4d0a-8189-34a59847a3ae",
         "timestamp": 1796225917259
       }
+    ],
+    "10.1 Scaffold `packages/mcp` and implement the `check_package` tool": [
+      {
+        "executionId": "50fbb3a2-8edc-40bd-ae30-9f6c23f7e599",
+        "chatSessionId": "sess_1fbe4439-386a-41b4-a141-148fe435dea8",
+        "timestamp": 1796226039597
+      }
+    ],
+    "10.2 Implement the `audit_manifest` tool and register the server in `.kiro/settings/mcp.json`": [
+      {
+        "executionId": "50fbb3a2-8edc-40bd-ae30-9f6c23f7e599",
+        "chatSessionId": "sess_1fbe4439-386a-41b4-a141-148fe435dea8",
+        "timestamp": 1796226285787
+      }
     ]
   }
 }

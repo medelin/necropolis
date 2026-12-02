@@ -5,11 +5,19 @@ All dependencies are installed locally (npm workspaces) and are MIT, ISC, BSD or
 | Package | Used by | Purpose | Licence |
 | --- | --- | --- | --- |
 | vite | packages/web | Dev server and production build | MIT |
-| vitest (2.1.9) | core, gate, web | Test runner | MIT |
+| vitest (2.1.9) | core, gate, mcp, web | Test runner | MIT |
 | jsdom | packages/web | DOM environment for tests | MIT |
-| fast-check (3.22.0) | core, gate, web | Property-based tests | MIT |
-| typescript | core, gate, web | Type checking | Apache-2.0 |
-| @types/node | packages/core, packages/gate | Node type declarations for tests | MIT |
+| fast-check (3.22.0) | core, gate, mcp, web | Property-based tests | MIT |
+| typescript | core, gate, mcp, web | Type checking | Apache-2.0 |
+| @types/node | packages/core, packages/gate, packages/mcp | Node type declarations for tests | MIT |
+| @modelcontextprotocol/sdk (1.32.2) | packages/mcp | MCP server and stdio transport (runtime dependency of `necropolis-mcp`) | MIT |
+| zod (4.6.7) | packages/mcp | Tool schemas; peer dependency of the MCP SDK | MIT |
+| ajv (^8.17.1) | packages/mcp (tests) | Validates the `audit_manifest` result against Core's `audit-schema.json` | MIT |
+| ajv-formats (^3.0.1) | packages/mcp (tests) | `uri` and `date-time` formats for the schema check | MIT |
+
+### Direct dependencies of `@modelcontextprotocol/sdk` 1.32.2 (checked in `node_modules`)
+
+`@hono/node-server` (MIT), `ajv` (MIT), `ajv-formats` (MIT), `content-type` (MIT), `cors` (MIT), `cross-spawn` (MIT), `eventsource` (MIT), `eventsource-parser` (MIT), `express` (MIT), `express-rate-limit` (MIT), `hono` (MIT), `jose` (MIT), `json-schema-typed` (BSD-2-Clause), `pkce-challenge` (MIT), `raw-body` (MIT), `zod` (MIT), `zod-to-json-schema` (ISC). Optional peer `@cfworker/json-schema` is not installed.
 
 ## Fonts (bundled files)
 

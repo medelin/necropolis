@@ -1,0 +1,10 @@
+{
+  "mcpServers": {
+    "necropolis-mcp": {
+      "command": "node",
+      "args": [
+        "packages/mcp/bin/necropolis-mcp.js"
+      ]
+    }
+  }
+}

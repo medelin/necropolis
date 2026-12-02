@@ -111,6 +111,12 @@ describe('notes', () => {
     expect(res.notes.some((n) => n.text.includes('not checked for vulnerabilities'))).toBe(true);
   });
 
+  it('records the unpinned Note once per package, even when the package is named twice', async () => {
+    const { res } = await gate('npm install undici && npm install undici');
+    const unpinned = res.notes.filter((n) => n.text.includes('not checked for vulnerabilities'));
+    expect(unpinned).toHaveLength(1);
+  });
+
   it('pinned version produces no vulnerability Note', async () => {
     const { res, calls } = await gate('npm install foo@1.2.3');
     expect(calls.list[0]!.version).toBe('1.2.3');

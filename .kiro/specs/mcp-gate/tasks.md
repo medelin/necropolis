@@ -207,7 +207,7 @@ The hook contract was verified by an external probe on 2 December 2026 (task 1, 
   - Ensure all tests pass, ask the user if questions arise.
 
 - [ ] 10. MCP server (droppable; delete this task and `packages/mcp` without affecting tasks 1–8)
-  - [ ]* 10.1 Scaffold `packages/mcp` and implement the `check_package` tool
+  - [x]* 10.1 Scaffold `packages/mcp` and implement the `check_package` tool
     - Create `packages/mcp/package.json` (name `@necropolis/mcp`, dependencies `@necropolis/core` and `@modelcontextprotocol/sdk`, `bin: { "necropolis-mcp": "./bin/necropolis-mcp.js" }`), `tsconfig.json`, `vitest.config.ts`, the one-line shim `bin/necropolis-mcp.js`, and add `packages/mcp` to the root workspaces array
     - Add `@modelcontextprotocol/sdk` (MIT) to `docs/third-party.md`
     - `src/server.ts` creates `McpServer` and connects `StdioServerTransport`; logging goes to stderr only. `src/node-deps.ts` builds `CoreDeps` like the gate (fixture mode on `NECROPOLIS_FIXTURES=1`, otherwise Node `fetch`, clock and a small file cache copy). `src/errors.ts` maps failures to `isError` tool results.
@@ -215,7 +215,7 @@ The hook contract was verified by an external probe on 2 December 2026 (task 1, 
     - Tests with the SDK linked in-memory transport in fixture mode: `request` → `wreck` with evidence and successor `got`; `undici` → `alive`; invalid ecosystem or name → tool error and the server keeps serving; one smoke test spawns `bin/necropolis-mcp.js` over real stdio in fixture mode and makes one `check_package` call
     - _Requirements: 10.1, 10.2, 10.4, 10.5, 10.6, 10.7, 11.1, 11.2, 11.3, 11.4_
 
-  - [ ]* 10.2 Implement the `audit_manifest` tool and register the server in `.kiro/settings/mcp.json`
+  - [-]* 10.2 Implement the `audit_manifest` tool and register the server in `.kiro/settings/mcp.json`
     - `src/tools/audit-manifest.ts`: input `kind` plus exactly one of `content` or `path`; returns the Core `AuditResult` and the Core Markdown report; an unreadable `path` or invalid input → tool error, server keeps running
     - Create or update `.kiro/settings/mcp.json` to register `necropolis-mcp` with `command` and `args` only (`node` with `packages/mcp/bin/necropolis-mcp.js`, since workspace bins are not on `PATH`), no `env`, no secret, token or credential. Keep any server already registered there.
     - Tests: in-memory transport audit of the sample manifest in `fixtures/` returns a result that validates against Core's `audit-schema.json` plus Markdown; both `content` and `path` forms work; neither or both given → tool error; a test that reads `.kiro/settings/mcp.json` and asserts it contains no `env`, `token`, `key` or `secret` field; a test that `packages/gate` source contains no import from `packages/mcp`

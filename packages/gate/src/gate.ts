@@ -28,6 +28,12 @@ function label(request: InstallRequest): string {
   return request.version !== undefined ? `${request.name}@${request.version}` : request.name;
 }
 
+/** One Note per distinct text: a package named twice must not repeat its Notes. */
+function uniqueNotes(notes: ParseNote[]): ParseNote[] {
+  const seen = new Set<string>();
+  return notes.filter((n) => (seen.has(n.text) ? false : (seen.add(n.text), true)));
+}
+
 export async function runGate(
   commandLine: string,
   deps: CoreDeps,
@@ -92,7 +98,7 @@ export async function runGate(
     return {
       verdict: checks.some((c) => c.blocked) ? 'block' : 'allow',
       checks,
-      notes,
+      notes: uniqueNotes(notes),
     };
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);
