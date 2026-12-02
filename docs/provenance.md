@@ -23,6 +23,31 @@ up to date with every commit. Nothing here is hidden or rounded up in Kiro's fav
 | 6 | 2026-11-25 | kiro-cli 3.6.0, V3, spec mode, `--resume` | assistant | design phase of `core-analysis` (first attempt failed with an expired CLI token, no output; re-login, retry) | `.kiro/specs/core-analysis/design.md` | 2.21 |
 | 7 | 2026-11-25 | kiro-cli 3.6.0, V3, spec mode, `--resume` | assistant | review fix in design (epitaph `{survivors}` = successor) and tasks phase of `core-analysis` (14 tasks; none executed) | design.md edit, `.kiro/specs/core-analysis/tasks.md` | 3.00 |
 
+### Sessions of 27 November and 1 December 2026 (reconstructed)
+
+These rows were added on 2 December 2026 from `git log` only (commit time, message and file list);
+they were not written down at the time of the sessions. Each commit holds the output of one
+`kiro-cli` session started by the assistant, one spec task per session. The exact CLI version,
+flags and the credits of each session are not part of the git history and are therefore not
+stated here. Each session also updated `.kiro/specs/core-analysis/tasks.md` and `tasks.meta.json`.
+
+| # | Date | Surface | Started by | Prompt (summary) | Files produced | Commit |
+|---|---|---|---|---|---|---|
+| 8 | 2026-11-27 | kiro-cli (reconstructed) | assistant | Task 1 of `core-analysis`: workspace scaffolding and config | root `package.json`, `package-lock.json`, `packages/core/{package.json,tsconfig.json,vitest.config.ts}`, `src/config.ts` + test | `50f2609` |
+| 9 | 2026-11-27 | kiro-cli (reconstructed) | assistant | Task 2: shared type definitions | `packages/core/src/{audit.ts,parsers/types.ts,scoring/scorer.ts,sources/types.ts}` | `c4b88af` |
+| 10 | 2026-11-27 | kiro-cli (reconstructed) | assistant | Task 3: `requirements.txt` parser with property and acceptance tests | `parsers/requirements.ts` + 2 test files | `6f39685` |
+| 11 | 2026-11-27 | kiro-cli (reconstructed) | assistant | Task 4: `package.json` parser with property and acceptance tests | `parsers/package-json.ts` + 2 test files | `15f1078` |
+| 12 | 2026-11-27 | kiro-cli (reconstructed) | assistant | Task 5: concurrency limiter | `sources/concurrency.ts` + test | `b797dc0` |
+| 13 | 2026-11-27 | kiro-cli (reconstructed) | assistant | Task 6: fixture-mode fetch adapter | `sources/fixture-fetch.ts` + test, first files under `fixtures/` | `5d71b95` |
+| 14 | 2026-12-01 | kiro-cli (reconstructed) | assistant | fix `tsc` errors in `packages/core` (not a spec task) | edits to 6 parser source/test files | `bc404d2` |
+| 15 | 2026-12-01 | kiro-cli (reconstructed) | assistant | Task 7: PyPI client | `sources/pypi.ts` + fixture test, `fixtures/pypi/*` | `02714f6` |
+| 16 | 2026-12-01 | kiro-cli (reconstructed) | assistant | Task 8: npm client | `sources/npm.ts` + fixture test, `fixtures/npm/*` | `d8eff8d` |
+| 17 | 2026-12-01 | kiro-cli (reconstructed) | assistant | Task 9: OSV.dev client | `sources/osv.ts` + test | `118fb92` |
+| 18 | 2026-12-01 | kiro-cli (reconstructed) | assistant | Task 10: scorer, epitaphs, successor lookup | `scoring/{scorer,epitaph}.ts`, `successors/lookup.ts` + tests, `data/successors.json` | `218609c` |
+| 19 | 2026-12-01 | kiro-cli (reconstructed) | assistant | Task 11: `audit()`, Markdown report, JSON schema | `audit.ts`, `audit-schema.json`, `validate.ts`, `index.ts`, `report/markdown.ts` + tests | `b9992e0` |
+| 20 | 2026-12-01 | kiro-cli (reconstructed) | assistant | Task 12: checkpoint (tests) | `tasks.md` status only | `4eb2b0e` |
+| 21 | 2026-12-01 | kiro-cli (reconstructed) | assistant | Task 13, incomplete: session stopped when the monthly credit limit was reached | `scripts/capture-fixtures.ts`, re-captured real registry responses in `fixtures/`, test adjustments; sub-tasks 13.1–13.4 left unchecked | `52d30f4` |
+
 ## Files written outside Kiro
 
 | File | Written by | Why not in Kiro |
