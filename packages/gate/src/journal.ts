@@ -1,29 +1,29 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // `gate journal-entry`: the report-on-stop hook (assumption A6, verified for the `Stop`
 // command hook on kiro-cli 3.8.1). The verified `Stop` event carries only `session_id`,
-// `hook_event_name` and `cwd`: no prompt, tool list or surface. The entry is therefore
-// derived by the hook itself: an ISO timestamp, a short session id prefix, the surface
-// (from the presence of KIRO_SESSION_ID / KIRO_CHAT_LOG_FILE, never their values), the
-// files changed in the working tree since the last commit (`git status`), and the tasks
-// whose checkbox went `[ ]` -> `[x]` since HEAD. A turn with neither a changed file nor a
-// completed task appends nothing (no entry, no file). The raw event and environment values
-// are never written. Git runs only in the trusted workspace root (ctx.cwd) or a directory
-// inside it, and only through the hardened helper in git.ts; an event cwd that resolves
-// elsewhere skips the git-derived sections. Before any `git status` or `git show`, the
-// repository-local configuration is listed for command-bearing keys (filters, textconv,
-// sshCommand, includes ...); if the listing finds one or fails, git is not used further and one
-// "skipped" entry is appended instead (Req 9.12 to 9.16). No git executable (ENOENT), no .git up
-// the tree, or an event cwd outside the workspace append nothing. The journal is append-only
-// (Req 9.4) and gets a title line when missing (Req 9.5). The command always exits 0.
+// `hook_event_name` and `cwd`: no prompt, tool list or surface. The entry is derived by the
+// hook from files only. It RUNS NOTHING: no git, no other program (Req 9.11). A repository can
+// carry configuration that makes git execute a program, so this code does not start one.
+//
+// Content of an entry: an ISO timestamp, a short session id prefix, the surface (from the
+// presence of KIRO_SESSION_ID / KIRO_CHAT_LOG_FILE, never their values), the branch or commit
+// read as plain text from `.git/HEAD` (head-reader.ts), the spec task files that changed, and
+// the files modified since the previous entry (bounded-walk.ts). Task progress cannot be
+// compared with the last commit without git, so completed-task titles are not recorded.
+// A turn with no changed file appends nothing. The raw event and environment values are never
+// written. The trusted root is the directory the hook runs in (ctx.cwd); the event `cwd` is
+// only compared with it. The journal is append-only (Req 9.4) and gets a title line when
+// missing (Req 9.5). The command always exits 0.
 //
 // Opt-in `--record-event <path>` (or NECROPOLIS_RECORD_STOP_EVENT=<path>) writes a
 // sanitised "event shape". The committed hook never uses it.
 
-import { appendFile, mkdir, readFile, realpath, writeFile } from 'node:fs/promises';
+import { appendFile, lstat, mkdir, open, readFile, realpath, writeFile } from 'node:fs/promises';
 import { dirname, isAbsolute, relative, resolve, sep } from 'node:path';
 import type { Clock } from '@necropolis/core';
 import type { Ctx } from './cli.js';
-import { GIT_CALL_TIMEOUT_MS, hasGitDir, runGit, runGitResult, untrustedGitConfigKeys } from './git.js';
+import { boundedWalk } from './bounded-walk.js';
+import { readHead, type HeadInfo } from './head-reader.js';
 
 export const JOURNAL_TITLE = '# Kiro Journal\n\n';
 export const DEFAULT_JOURNAL_PATH = 'docs/kiro-journal.md';
@@ -31,10 +31,11 @@ export const RECORD_ENV_VAR = 'NECROPOLIS_RECORD_STOP_EVENT';
 
 export const MAX_FILES = 20;
 export const MAX_NAME = 120;
-export const MAX_TASKS = 10;
-export const MAX_TITLE = 80;
-export { GIT_CALL_TIMEOUT_MS };
-export const GIT_TOTAL_BUDGET_MS = 7000;
+export const MAX_SPECS = 10;
+export const MAX_SPEC_NAME = 80;
+export const LOOK_BACK_MS = 2 * 60 * 60 * 1000;
+export const JOURNAL_TAIL_BYTES = 64 * 1024;
+export const INCOMPLETE_LINE = 'File list incomplete: scan limit reached.';
 const SESSION_PREFIX = 8;
 
 const MAX_STRING = 200;
@@ -45,37 +46,7 @@ const SENSITIVE_KEY = /token|secret|key|password|auth|credential/i;
 const CONTROL = /[\x00-\x1f\x7f-\x9f]/g;
 const SESSION_ID = /^[A-Za-z0-9_-]{1,128}$/;
 const TASKS_PATH = /^\.kiro\/specs\/([^/]+)\/tasks\.md$/;
-const TASK_LINE = /^\s*- \[([ xX~-])\]\s+(\d+(?:\.\d+)*)\.?\s+(.*)$/;
-
-/** Runs `git <args>` in `cwd` and returns stdout. Rejects on any failure (missing git, not a repo, timeout). */
-export type GitRunner = (args: string[], cwd: string) => Promise<string>;
-
-/**
- * Lists the command-bearing keys of the local git configuration. Resolves with `[]` when there
- * is none and throws `GitConfigCheckError` when the listing fails (Req 9.12, 9.14).
- */
-export type ConfigCheck = (cwd: string) => Promise<string[]>;
-
-/** The real git access: the hardened helper, with one total time budget shared by every call of the hook. */
-export function makeGitBudget(): { run: GitRunner; config: ConfigCheck } {
-  const deadline = Date.now() + GIT_TOTAL_BUDGET_MS;
-  const slice = (): number => {
-    const left = deadline - Date.now();
-    if (left <= 0) throw new Error('git time budget exhausted');
-    return Math.min(GIT_CALL_TIMEOUT_MS, left);
-  };
-  return {
-    run: async (args, cwd) => runGit(args, cwd, slice()),
-    config: async (cwd) => untrustedGitConfigKeys(cwd, slice(), runGitResult),
-  };
-}
-
-/** The real runner: the hardened git helper plus a total time budget for the whole hook. */
-export function makeGitRunner(): GitRunner {
-  return makeGitBudget().run;
-}
-
-export const GIT_SKIPPED_LINE = 'Git information skipped: the repository configuration is not trusted.';
+const HEADING = /^## (\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z)(?: — .*)?$/;
 
 export function stripControl(text: string): string {
   return text.replace(CONTROL, '');
@@ -87,42 +58,14 @@ function cap(text: string, max: number): string {
 }
 
 export interface TurnFacts {
+  /** The first changed file names, sorted. */
   files: string[];
-  tasks: { spec: string; id: string; title: string }[];
-}
-
-/** Parse `git status --porcelain=v1 -z`: `XY path\0`, and `XY new\0old\0` for renames and copies. */
-export function parsePorcelainZ(out: string): string[] {
-  const parts = out.split('\0');
-  const names: string[] = [];
-  for (let i = 0; i < parts.length; i++) {
-    const rec = parts[i] as string;
-    if (rec.length < 4) continue;
-    const x = rec[0];
-    const y = rec[1];
-    names.push(rec.slice(3));
-    if (x === 'R' || x === 'C' || y === 'R' || y === 'C') i++; // skip the original name
-  }
-  return names;
-}
-
-function parseTasks(text: string): Map<string, { checked: boolean; title: string }> {
-  const map = new Map<string, { checked: boolean; title: string }>();
-  for (const line of text.split(/\r?\n/)) {
-    const m = TASK_LINE.exec(line);
-    if (m) map.set(m[2] as string, { checked: m[1] === 'x' || m[1] === 'X', title: m[3] as string });
-  }
-  return map;
-}
-
-/** Tasks checked now that were not checked in `before`. An un-checked task reports nothing. */
-export function completedTasks(before: string | null, after: string): { id: string; title: string }[] {
-  const old = before === null ? new Map() : parseTasks(before);
-  const done: { id: string; title: string }[] = [];
-  for (const [id, t] of parseTasks(after)) {
-    if (t.checked && old.get(id)?.checked !== true) done.push({ id, title: t.title });
-  }
-  return done;
+  /** Number of changed files, which may exceed `files.length`. */
+  totalFiles: number;
+  /** Names of the specs whose `tasks.md` changed. */
+  specs: string[];
+  head: HeadInfo;
+  incomplete: boolean;
 }
 
 async function realDir(path: string): Promise<string | null> {
@@ -135,49 +78,82 @@ async function realDir(path: string): Promise<string | null> {
 }
 
 /**
- * The directory git may run in, or `null` to skip git. `trusted` is the directory the hook
- * process runs in (ctx.cwd), never a value from the event. A missing or non-string event cwd
- * means the trusted root; otherwise the event cwd must resolve (symlinks followed, `..`
- * normalised) to the trusted root or a directory inside it.
+ * Whether the event `cwd` may be accepted. `trusted` is the directory the hook process runs in,
+ * never a value from the event. The event cwd is only compared: a missing or non-string value
+ * means the trusted root; otherwise it must resolve (symlinks followed, `..` normalised) to the
+ * trusted root or a directory inside it. Returns the real trusted root or `null`.
  */
-export async function trustedGitCwd(eventCwd: unknown, trusted: string): Promise<string | null> {
+export async function trustedRoot(eventCwd: unknown, trusted: string): Promise<string | null> {
   const root = await realDir(trusted);
   if (root === null) return null;
   if (typeof eventCwd !== 'string') return root;
   const target = await realDir(resolve(root, eventCwd));
   if (target === null) return null;
   const rel = relative(root, target);
-  if (rel === '') return target;
+  if (rel === '') return root;
   if (rel === '..' || rel.startsWith(`..${sep}`) || isAbsolute(rel)) return null;
-  return target;
+  return root;
 }
 
-/** Collect the facts about the turn from git. Rejects when git is unavailable. */
-export async function collectFacts(git: GitRunner, cwd: string, journalPath: string): Promise<TurnFacts> {
-  const root = (await git(['rev-parse', '--show-toplevel'], cwd)).replace(/\r?\n$/, '');
-  const status = await git(['status', '--porcelain=v1', '-z', '--untracked-files=all', '--ignore-submodules=all'], cwd);
-  const journalRel = relative(resolve(root), resolve(journalPath)).split(sep).join('/');
-  const all = parsePorcelainZ(status).filter((n) => n !== journalRel);
-
-  const tasks: TurnFacts['tasks'] = [];
-  for (const name of all) {
-    const m = TASKS_PATH.exec(name);
+/** The newest strictly valid heading timestamp (epoch ms) in the journal tail that is not after `nowMs`. */
+export function lastEntryTime(tail: string, nowMs: number): number | null {
+  let found: number | null = null;
+  for (const line of tail.split('\n')) {
+    const m = HEADING.exec(line);
     if (!m) continue;
-    let after: string;
-    try {
-      after = await readFile(resolve(root, name), 'utf8');
-    } catch {
-      continue; // deleted file: no progress
-    }
-    let before: string | null = null;
-    try {
-      before = await git(['show', `HEAD:${name}`], root);
-    } catch {
-      before = null; // untracked or no commit yet
-    }
-    for (const t of completedTasks(before, after)) tasks.push({ spec: m[1] as string, ...t });
+    const ms = Date.parse(m[1] as string);
+    if (Number.isNaN(ms) || new Date(ms).toISOString() !== m[1] || ms > nowMs) continue;
+    found = ms;
   }
-  return { files: all, tasks };
+  return found;
+}
+
+async function readTail(path: string): Promise<string> {
+  try {
+    const st = await lstat(path);
+    if (!st.isFile()) return '';
+    const handle = await open(path, 'r');
+    try {
+      const size = Math.min(st.size, JOURNAL_TAIL_BYTES);
+      const buf = Buffer.alloc(size);
+      await handle.read(buf, 0, size, st.size - size);
+      return buf.toString('utf8');
+    } finally {
+      await handle.close().catch(() => undefined);
+    }
+  } catch {
+    return '';
+  }
+}
+
+/** Start of the session window: the previous entry's timestamp, or the fixed look-back. */
+export async function sessionStart(journalPath: string, nowMs: number): Promise<number> {
+  const last = lastEntryTime(await readTail(journalPath), nowMs);
+  return last ?? nowMs - LOOK_BACK_MS;
+}
+
+/** Collect the facts about the turn from the files of the trusted root. Runs nothing. */
+export async function collectFacts(root: string, journalPath: string, sinceMs: number): Promise<TurnFacts> {
+  const journalRel = relative(root, resolve(journalPath)).split(sep).join('/');
+  const walk = await boundedWalk({
+    root,
+    sinceMs,
+    excludeRel: journalRel,
+    maxNames: MAX_FILES,
+    tracked: { pattern: TASKS_PATH, max: MAX_SPECS },
+  });
+  const specs: string[] = [];
+  for (const name of walk.tracked) {
+    const m = TASKS_PATH.exec(name);
+    if (m) specs.push(m[1] as string);
+  }
+  return {
+    files: walk.names,
+    totalFiles: walk.total,
+    specs,
+    head: await readHead(root),
+    incomplete: walk.incomplete,
+  };
 }
 
 function entryHeader(
@@ -192,43 +168,37 @@ function entryHeader(
   return { heading: `## ${stamp} — ${surface}`, session };
 }
 
-/** The entry for a turn whose git facts were skipped because the repository configuration is not trusted (Req 9.16). */
-export function formatSkippedEntry(
-  clock: Clock,
-  sessionId: unknown,
-  env: Record<string, string | undefined>,
-): string {
-  const { heading, session } = entryHeader(clock, sessionId, env);
-  return [heading, '', `- **Session:** ${session}`, `- ${GIT_SKIPPED_LINE}`, '', ''].join('\n');
+function headText(head: HeadInfo): string {
+  if (head.kind === 'branch') return head.value;
+  if (head.kind === 'commit') return `commit ${head.value}`;
+  return 'unknown';
 }
 
-/** Render one entry, or `null` when the turn changed no file and completed no task. */
+/** Render one entry, or `null` when the turn changed no file. */
 export function formatEntry(
   clock: Clock,
   facts: TurnFacts,
   sessionId: unknown,
   env: Record<string, string | undefined>,
 ): string | null {
-  if (facts.files.length === 0 && facts.tasks.length === 0) return null;
+  if (facts.totalFiles === 0 && facts.files.length === 0) return null;
   const { heading, session } = entryHeader(clock, sessionId, env);
 
-  const shownTasks = facts.tasks.slice(0, MAX_TASKS).map(
-    (t) => `${cap(t.spec, MAX_NAME)} / ${cap(t.id, 20)} ${cap(t.title, MAX_TITLE)}`,
-  );
-  const moreTasks = facts.tasks.length - shownTasks.length;
-  const taskText = shownTasks.length === 0 ? 'unknown' : shownTasks.join('; ') + (moreTasks > 0 ? ` (+${moreTasks} more)` : '');
+  const specs = facts.specs.slice(0, MAX_SPECS).map((s) => cap(s, MAX_SPEC_NAME));
+  const specText = specs.length === 0 ? 'none' : specs.join(', ');
 
   const shownFiles = facts.files.slice(0, MAX_FILES).map((n) => `\`${cap(n.replace(/`/g, "'"), MAX_NAME)}\``);
-  const moreFiles = facts.files.length - shownFiles.length;
-  const fileText =
-    shownFiles.length === 0 ? 'none' : shownFiles.join(', ') + (moreFiles > 0 ? ` (+${moreFiles} more)` : '');
+  const moreFiles = Math.max(facts.totalFiles, facts.files.length) - shownFiles.length;
+  const fileText = shownFiles.join(', ') + (moreFiles > 0 ? ` (+${moreFiles} more)` : '');
 
   return [
     heading,
     '',
     `- **Session:** ${session}`,
-    `- **Spec / task completed:** ${taskText}`,
-    `- **Files changed since last commit:** ${fileText}`,
+    `- **Branch or commit:** ${headText(facts.head)}`,
+    `- **Spec task files changed:** ${specText}`,
+    `- **Files changed this session:** ${fileText}`,
+    ...(facts.incomplete ? [`- ${INCOMPLETE_LINE}`] : []),
     '',
     '',
   ].join('\n');
@@ -237,6 +207,12 @@ export function formatEntry(
 /** Append one entry; create the file with its title line first when it does not exist. */
 export async function appendJournalEntry(journalPath: string, entry: string): Promise<void> {
   await mkdir(dirname(journalPath), { recursive: true });
+  try {
+    // A symlinked journal could redirect the append to another file: refuse it.
+    if ((await lstat(journalPath)).isSymbolicLink()) throw new Error('journal is a symlink');
+  } catch (e) {
+    if ((e as { code?: unknown }).code !== 'ENOENT') throw e;
+  }
   try {
     await writeFile(journalPath, JOURNAL_TITLE, { flag: 'wx' });
   } catch (e) {
@@ -310,6 +286,7 @@ function lines(text: string): string {
   return text.endsWith('\n') ? text : `${text}\n`;
 }
 
+
 /**
  * `journalEntry` never throws and always returns 0. `journalPath` is a parameter
  * so tests use a temporary directory.
@@ -317,8 +294,6 @@ function lines(text: string): string {
 export async function journalEntry(
   ctx: Ctx,
   journalPath: string = resolve(ctx.cwd ?? process.cwd(), DEFAULT_JOURNAL_PATH),
-  git?: GitRunner,
-  configCheck?: ConfigCheck,
 ): Promise<number> {
   const note = (text: string): void => {
     try {
@@ -359,42 +334,21 @@ export async function journalEntry(
     try {
       event = JSON.parse(stdin);
     } catch {
-      // malformed stdin: no event fields, the git facts still apply
+      // malformed stdin: no event fields, the file facts still apply
     }
     const fields = typeof event === 'object' && event !== null ? (event as Record<string, unknown>) : {};
-    const cwd = await trustedGitCwd(fields.cwd, ctx.cwd ?? process.cwd());
-    if (cwd === null) {
-      note('journal-entry: event cwd is outside the workspace; git was not run');
+    const root = await trustedRoot(fields.cwd, ctx.cwd ?? process.cwd());
+    if (root === null) {
+      note('journal-entry: event cwd is outside the workspace; nothing appended');
       return 0;
     }
-    const root = await realDir(ctx.cwd ?? process.cwd());
-    if (root === null || !hasGitDir(root)) {
-      note('journal-entry: no .git in the workspace root or a parent; git was not run');
-      return 0;
-    }
-    const budget = git === undefined || configCheck === undefined ? makeGitBudget() : null;
-    const runner = git ?? (budget as ReturnType<typeof makeGitBudget>).run;
-    const check = configCheck ?? (budget as ReturnType<typeof makeGitBudget>).config;
-    // Req 9.12 to 9.16: no other git process starts until the local configuration is known to be clean.
-    let untrusted: boolean;
-    try {
-      untrusted = (await check(cwd)).length > 0;
-    } catch (e) {
-      if ((e as { reason?: unknown } | null)?.reason === 'spawn' && (e as { errno?: unknown }).errno === 'ENOENT') {
-        note('journal-entry: git was not found; nothing appended');
-        return 0;
-      }
-      untrusted = true;
-    }
-    if (untrusted) {
-      await appendJournalEntry(journalPath, formatSkippedEntry(clock, fields.session_id, env));
-      return 0;
-    }
-    const facts = await collectFacts(runner, cwd, journalPath);
+    const nowMs = clock.now();
+    const since = await sessionStart(journalPath, nowMs);
+    const facts = await collectFacts(root, journalPath, since);
     const entry = formatEntry(clock, facts, fields.session_id, env);
     if (entry !== null) await appendJournalEntry(journalPath, entry);
   } catch {
-    note('journal-entry: no entry appended (git unavailable or the journal could not be written)');
+    note('journal-entry: no entry appended (the journal could not be written)');
   }
   return 0;
 }

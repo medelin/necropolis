@@ -42,3 +42,10 @@
 - **Spec / task completed:** mcp-gate / 4 Gate verdict on fixtures; mcp-gate / 6 Wire `deps-gate` to the gate CLI; mcp-gate / 7 Live mode and file cache; mcp-gate / 8 `report-on-stop` hook; orbit-scene / 1 End-to-end slice: sample audit shown as a plain table; orbit-scene / 8 Header, view toggle, summary and equivalence; orbit-scene / 10 Accessibility and motion; orbit-scene / 12 Markdown report export; orbit-scene / 13 Sound toggle (optional theme track, git-ignored file); orbit-scene / 14 Optional extras
 - **Files changed since last commit:** `.kiro/specs/mcp-gate/tasks.md`, `.kiro/specs/orbit-scene/tasks.md`, `README.md`, `docs/architecture.md`, `packages/gate/src/render.ts`, `packages/gate/src/file-cache.property.test.ts`, `packages/gate/src/gate.failopen.property.test.ts`, `packages/gate/src/gate.names.property.test.ts`, `packages/gate/src/gate.verdict.property.test.ts`, `packages/gate/src/parse-command.negative.property.test.ts`, `packages/gate/src/parse-command.pure.property.test.ts`, `packages/gate/src/parse-command.robust.property.test.ts`, `packages/gate/src/render.property.test.ts`
 
+## 2026-12-02T16:45:36.743Z — kiro-cli
+
+- **Session:** acp-agen
+- **Branch or commit:** main
+- **Spec task files changed:** mcp-gate
+- **Files changed this session:** `.kiro/specs/mcp-gate/design.md`, `.kiro/specs/mcp-gate/requirements.md`, `.kiro/specs/mcp-gate/tasks.md`, `README.md`, `docs/architecture.md`, `packages/gate/src/bounded-walk.test.ts`, `packages/gate/src/bounded-walk.ts`, `packages/gate/src/head-reader.test.ts`, `packages/gate/src/head-reader.ts`, `packages/gate/src/journal.noexec.test.ts`, `packages/gate/src/journal.test.ts`, `packages/gate/src/journal.ts`, `packages/gate/src/no-child-process.test.ts`
+

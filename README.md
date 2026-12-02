@@ -81,7 +81,7 @@ Both hooks live in `.kiro/hooks/` and call the gate.
 | Hook | Event | Command | Effect |
 | --- | --- | --- | --- |
 | `deps-gate` | PreToolUse, matcher `shell` | `gate hook-check` | Blocks installs (`pip install`, `uv add`, `npm install`/`i`, `pnpm add`, `yarn add`) of wrecks and contaminated packages, and names a successor when one is known. |
-| `report-on-stop` | Stop | `gate journal-entry` | Appends an entry to `docs/kiro-journal.md` (changed files and completed tasks since the last commit). It writes nothing when neither exists. |
+| `report-on-stop` | Stop | `gate journal-entry` | Appends an entry to `docs/kiro-journal.md` (branch or commit read from `.git/HEAD`, changed spec task files, and files modified since the previous entry). It runs no program, not even git, and writes nothing when no file changed. |
 
 Verified with kiro-cli 3.8.1 (2 December 2026):
 

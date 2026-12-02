@@ -90,17 +90,17 @@ agent turn ends
   -> always exit 0
 ```
 
-The verified `Stop` event carries only `session_id`, `hook_event_name` and `cwd`. The entry is therefore derived by the hook: a timestamp, a short session id prefix, the surface (from the presence of `KIRO_SESSION_ID` or `KIRO_CHAT_LOG_FILE`, never their values), the files changed in the working tree since the last commit, and the tasks whose checkbox changed from `[ ]` to `[x]` since `HEAD`. A turn with no changed file and no completed task appends nothing. The journal is append-only.
+The verified `Stop` event carries only `session_id`, `hook_event_name` and `cwd`. The entry is derived by the hook from files only: a timestamp, a short session id prefix, the surface (from the presence of `KIRO_SESSION_ID` or `KIRO_CHAT_LOG_FILE`, never their values), the branch or commit, the spec task files that changed, and the files modified since the previous entry. A turn with no changed file appends nothing. The journal is append-only.
 
-### Git trust boundary
+### No hook executes git or any repository-configured command
 
-A repository can carry configuration that runs commands. The hook therefore treats the working tree as untrusted input:
+A repository can carry configuration that makes git run a program (`core.fsmonitor`, clean and smudge filters, `diff.<name>.textconv`, `core.sshCommand`, `core.hooksPath`, per-worktree configuration in `config.worktree`). A list of such keys keeps missing cases, so the hooks do not start any process. No non-test source file in `packages/gate/src` or `packages/mcp/src` uses `child_process`. A static test enforces this, and it covers `hook-check` (the `deps-gate` path) as well.
 
-- Git is started only from `packages/gate/src/git.ts`, with no shell, a minimal environment (`PATH` plus fixed values), hardening arguments before the subcommand (`core.fsmonitor=false`, `core.hooksPath=/dev/null`, `diff.external=`, `core.pager=cat`) and a 3-second timeout after which the process is killed.
-- Git runs only in the trusted workspace root or a directory inside it. An event `cwd` that resolves elsewhere skips the git-derived sections.
-- Before any `git status` or `git show`, the repository-local configuration is listed for command-bearing keys (filters, textconv, `sshCommand`, includes and similar). If the listing finds one, or fails, git is not used further and one "skipped" entry is appended instead. Submodules are ignored.
-- No git executable, no `.git` directory up the tree, or a `cwd` outside the workspace append nothing.
-- The raw event and environment values are never written.
+- **Branch or commit:** `packages/gate/src/head-reader.ts` reads at most 256 bytes of `.git/HEAD` in the trusted workspace root as plain text. It accepts `ref: refs/heads/<name>` (strict pattern, 100 characters at most, no `..`) and a 40 or 64 digit hex id. A `gitdir:` file is followed only for a relative path with no `..` that stays inside the root. A symlinked `.git` or `HEAD`, control characters and anything else give "unknown".
+- **Changed files:** `packages/gate/src/bounded-walk.ts` lists files whose modification time is newer than the timestamp of the previous journal entry, or newer than 2 hours before now for the first entry. The walk is bounded (depth 8, 2000 directories, 20000 files, 5 seconds), skips `.git`, `node_modules`, `dist`, `coverage`, `.cache` and the journal, does not follow symlinks, and reads names and times only. At most 20 names of 120 characters are listed, control characters are removed, and a reached limit adds "File list incomplete: scan limit reached."
+- **Task progress:** comparing checkboxes with the last commit needs git, so the entry lists only the `.kiro/specs/<spec>/tasks.md` files that changed. It does not list completed task titles.
+- **Limitation:** selection by modification time includes any file changed by the user or another process in the window, and omits a change made before the previous entry.
+- **Trusted root:** the directory the hook process runs in. The event `cwd` is only compared with it. The raw event and environment values are never written, a symlinked journal is not appended to, and the command always exits 0.
 
 
 ## What is verified and what is not

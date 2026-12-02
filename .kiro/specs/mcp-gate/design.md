@@ -6,7 +6,7 @@
 
 1. **`packages/gate`** — a Node CLI (`gate`) that parses a shell command line as text, validates the package names it finds, asks Core for each package's state, and prints an `allow`/`block` verdict with evidence and a successor.
 2. **`.kiro/hooks/deps-gate.json`** — a Pre Tool Use command hook that runs `gate` before the agent's shell tool executes, and blocks the call on exit code 2.
-3. **`.kiro/hooks/report-on-stop.json`** — a `Stop` command hook that appends an entry to `docs/kiro-journal.md` for each turn that changed a file or completed a task.
+3. **`.kiro/hooks/report-on-stop.json`** — a `Stop` command hook that appends an entry to `docs/kiro-journal.md` for each turn in which a file changed. It runs no program: it reads files and directory metadata only (Req 9.11).
 4. **`packages/mcp`** — a thin stdio MCP server (`necropolis-mcp`) exposing `check_package` and `audit_manifest`. It can be deleted without affecting 1–3.
 
 Nothing here adds scoring rules. The Gate and the MCP server call `audit()` and the per-entry registry/scoring functions already exported (or to be exported) from `packages/core`; they never re-implement the alive/adrift/wreck/unknown/contaminated decision.
@@ -79,13 +79,15 @@ packages/gate/
 │   ├── render.ts                # message templates, escaping (pure) → Req 5
 │   ├── file-cache.ts            # Node Cache impl: ~/.cache/necropolis/ → Req 6
 │   ├── node-deps.ts             # Node CoreDeps factory (fetch/clock/cache/fixtureMode)
-│   ├── git.ts                   # the single hardened git helper: runGit, runGitResult, GIT_HARDENING_ARGS, gitEnv, untrustedGitConfigKeys, isGitConfigTrusted, hasGitDir → Req 9.11–9.16
+│   ├── journal.ts               # journal-entry orchestration: event parsing, window, entry formatting, append → Req 9.1–9.10
+│   ├── head-reader.ts           # `.git/HEAD` reader: branch or commit as plain text, no program → Req 9.11.3
+│   ├── bounded-walk.ts          # bounded, symlink-free file-system walk by mtime → Req 9.11.4–9.11.6
 │   └── types.ts                 # Install_Request, Verdict, GateResult
 └── (tests) *.test.ts next to each module above
 ```
 
 - `parse-command.ts` and `validate-name.ts` are pure string → data functions with no imports from `node:*`; they are unit- and property-tested without a Node runtime assumption, matching the project's "pure engine" style even though they ship inside the Node-only `gate` package.
-- `git.ts` is Node-only (`node:child_process`, `node:fs`, `node:path`). Its test is `git.test.ts`, next to it like every other module.
+- `journal.ts`, `head-reader.ts` and `bounded-walk.ts` are Node-only (`node:fs`, `node:path`). None of them, and no other non-test file in `packages/gate/src` or `packages/mcp/src`, imports `child_process` (Req 9.11.1). Their tests are `journal.test.ts`, `head-reader.test.ts` and `bounded-walk.test.ts`, next to them. There is no `git.ts` and no `git.test.ts`.
 - `node-deps.ts`, `file-cache.ts`, `bin/gate.js` and `cli.ts` are Node-only (use `node:fs`, `node:os`, `process.argv`, `process.exit`).
 - `gate.ts` is the seam: it calls the pure parser/validator, then calls `@necropolis/core`'s `audit`-adjacent per-package lookup (see "Core entry point used by the gate" below), then calls the pure `render.ts`.
 
@@ -402,16 +404,18 @@ interface CacheRecord {
 ### Journal entry fields (in-memory shape before Markdown rendering)
 
 ```ts
-// What `journal.ts` derives itself from git and the verified Stop fields (A6).
+// What `journal.ts` derives from the verified Stop fields (A6) and from reading files. No program is run.
 interface TurnFacts {
-  files: string[];                                      // names from `git status`, journal excluded
-  tasks: { spec: string; id: string; title: string }[]; // checkbox [ ] -> [x] versus HEAD
+  head: { kind: 'branch' | 'commit'; value: string } | null; // from head-reader.ts; null → "unknown"
+  files: string[];                                             // bounded-walk.ts, mtime in the window, journal excluded
+  specs: string[];                                             // <spec> of each changed .kiro/specs/<spec>/tasks.md
+  scanIncomplete: boolean;                                     // a walk limit was reached
 }
 // Rendered by formatEntry(clock, facts, sessionId, env): string | null
 //   timestamp: ISO 8601 from the injected Clock
 //   surface:   'kiro-cli' | 'unknown'   (presence of KIRO_SESSION_ID / KIRO_CHAT_LOG_FILE)
 //   session:   first 8 characters of session_id, or 'unknown'
-//   null when files and tasks are both empty (no entry)
+//   null when files is empty (no entry, also when scanIncomplete is true)
 ```
 
 ## Verdict Rules and Exit Codes
@@ -650,36 +654,30 @@ The command line arrives only on stdin and is treated as text. It is never place
 - The file format is the one verified in A1, and the `Stop` command hook was verified on kiro-cli 3.8.1 with a recorded event (A6): stdin carries `session_id`, `hook_event_name` and `cwd` only, and it fired once for the one recorded turn. The Kiro IDE and `agent`-type hooks are not verified.
 - `journal-entry` is a subcommand of the same `gate` CLI, so there is one bin. It exits 0 in all cases: this hook has nothing to block, and an exit code other than 2 must not be read as a decision.
 
-#### Git trust boundary and hardening (Req 9.11)
+#### No program execution (Req 9.11)
 
-- **(a) Trusted root and event `cwd`.** The trusted root is `ctx.cwd`, the directory the hook process runs in, resolved with `realpath`. The `cwd` from the Stop event is used only if its `realpath` (symlinks followed, `..` normalised, relative values resolved against the trusted root) equals the trusted root or lies inside it, meaning `path.relative(root, candidate)` neither starts with `..` nor is absolute. A missing or non-string event `cwd` means the trusted root. An unresolvable, NUL-containing or outside `cwd` means no git process is started and the git-derived fields are left out. Nothing is appended, a one-line note goes to stderr, and the exit code is 0.
-- **(b) Reason.** A repository-controlled git configuration (`core.fsmonitor`, `core.hooksPath`, `diff.external`, `core.pager`) can run commands. The hook must therefore not run git in a directory that the hook process was not started in.
-- **(c) One hardened entry point.** All git calls go through `runGit` in `git.ts`, which runs `git --no-optional-locks -c core.fsmonitor=false -c core.hooksPath=/dev/null -c diff.external= -c core.pager=cat <subcommand…>` (the `-c` flags and `--no-optional-locks` are `GIT_HARDENING_ARGS`).
-  - It uses `spawn` with `shell: false` and stdin ignored.
-  - The environment is built by `gitEnv` and is exactly `PATH` plus `GIT_CONFIG_NOSYSTEM=1`, `GIT_CONFIG_GLOBAL=/dev/null` and `GIT_TERMINAL_PROMPT=0`.
-  - Each call has a 3 s limit and the whole hook run has a 7 s total; the budget lives in `journal.ts`. On expiry the child gets SIGKILL and the call rejects immediately, without waiting for the process to exit.
-  - Output is capped at 8 MiB.
-  - `runGit(args, opts)` keeps its signature and its behaviour for every existing caller: it resolves with stdout on exit code 0 and rejects on any other exit code, a spawn error, a timeout or an output overflow. A new sibling `runGitResult(args, opts)` shares the same spawn, environment, time limit and output cap, and resolves with `{ code, stdout }` for any exit code of the child. It still rejects on a spawn error, a timeout or an output overflow. `runGit` is implemented on top of `runGitResult` and throws when `code !== 0`. Only the config check of (e) uses `runGitResult`, because `git config --get-regexp` reports "no match" as exit code 1 with empty output.
-  - Every git argument vector is `[...GIT_HARDENING_ARGS, <subcommand>, ...]`, with `GIT_HARDENING_ARGS = ['--no-optional-locks', '-c', 'core.fsmonitor=false', '-c', 'core.hooksPath=/dev/null', '-c', 'diff.external=', '-c', 'core.pager=cat']`. The planned vectors are:
-    - Config check (e): `[...GIT_HARDENING_ARGS, 'config', '--local', '--name-only', '--get-regexp', GIT_CONFIG_DENY_REGEXP]`, with `GIT_CONFIG_DENY_REGEXP = '^(filter\\.|diff\\..*\\.(textconv|command)|core\\.(sshcommand|alternaterefscommand)|include\\.path$|includeif\\..*\\.path$)'`. Git lowercases section and variable names in the keys it matches, so the pattern is lower case; the subsection part of a key keeps its case.
-    - Status: `[...GIT_HARDENING_ARGS, 'status', '--porcelain=v1', '-z', '--untracked-files=all', '--ignore-submodules=all']`.
-    - Task read: `[...GIT_HARDENING_ARGS, 'show', 'HEAD:<path>']`, unchanged. It runs only after (e) has found the configuration trusted.
-- **(d) Residual risk.** The hardening arguments, the reduced environment, the config check of (e) and `--ignore-submodules=all` stop the repository-controlled command paths that are known and listed. What remains:
-  - Command-bearing keys outside `GIT_CONFIG_DENY_REGEXP`. The pattern is an allow-by-exclusion list of known keys, not an enumeration of every key a future git version may honour.
-  - Configuration that `--local` does not list: `config.worktree` when `extensions.worktreeConfig` is set, and files reached through `include.path` or `includeIf.<condition>.path`. The includes are not followed. Their mere presence is an untrusted key (e), so the hook skips git instead of reading the included file.
-  - System and global configuration are switched off by `GIT_CONFIG_NOSYSTEM=1` and `GIT_CONFIG_GLOBAL=/dev/null`, so nothing from them is read. The hook therefore also ignores settings a user keeps there, such as `safe.directory`. A repository that git refuses to open for that reason makes a git call fail after a clean config listing, which appends nothing (Requirement 9.16).
-  - The `git` executable found through `PATH` is trusted. A hostile `PATH` entry is outside the scope of this hook.
-  - A time-of-check/time-of-use gap: a process that rewrites `.git/config` between the config check and `git status` is not defended against.
-  - Inside the trusted workspace, the hook still trusts the working tree contents themselves, since `git status` reads them. The workspace must be trusted by the user.
-- **(e) Pre-status config check (Req 9.12 to 9.16).** `journal.ts` runs the check before any other git process.
-  - `untrustedGitConfigKeys(cwd)` in `git.ts` calls `runGitResult` with the config vector above and returns the offending key names.
-    - Exit code 0: split stdout on newlines, drop empty lines, and re-check each key in code with `new RegExp(GIT_CONFIG_DENY_REGEXP, 'i')`. The case-insensitive match does not depend on git's lowercasing, which applies to section and variable but not to a subsection such as `filter.<name>`. The function returns every listed key. Because git already filtered the output, a key that fails the code check is still returned: any non-empty output is untrusted.
-    - Exit code 1 with empty stdout: returns `[]` (no such key).
-    - Exit code 1 with output, any other exit code, a spawn error, a timeout, or an output overflow: throws `GitConfigCheckError`.
-  - `isGitConfigTrusted(cwd)` returns `true` only when `untrustedGitConfigKeys` returns `[]` without throwing. Every other outcome is `false`. `GitConfigCheckError` carries a `reason` (`'exit'`, `'timeout'`, `'overflow'` or `'spawn'`), and a `'spawn'` failure with `ENOENT` (git not installed) is the one case `journal.ts` treats as "git unavailable" (nothing appended, see (f)) instead of "untrusted".
-  - When `isGitConfigTrusted` returns `false`, `journal.ts` starts no further git process: no `git status` and no `git show`. It leaves out the files and tasks fields and appends the skip entry of "Journal Entry Format" (Req 9.14, 9.16), then exits 0. The `include.path` and `includeIf.<condition>.path` keys count as untrusted for the reason given in Req 9.13.
-- **(f) Where the skip applies and where nothing is appended.** Not being a repository is decided without git. `hasGitDir(root)` walks from the trusted root to the filesystem root with `fs.statSync` and returns `true` when a `.git` file or directory exists at any level (a `.git` file covers worktrees and submodule checkouts). When it returns `false`, no git process starts and nothing is appended (Req 9.6, 9.16). The same holds when the `git` executable is not found (`ENOENT`) at the config check, when the event `cwd` is not accepted by (a), and when a git call after a clean config listing fails or times out. The skip entry is therefore written only when `hasGitDir` is `true`, the `cwd` is accepted, and `isGitConfigTrusted` returns `false` because of a listed key, a non-zero exit with or without output, a timeout, an output overflow, or a spawn error other than `ENOENT` (for example `EACCES`). `ENOENT` is the one spawn error that is excluded: it appends nothing, since git is simply unavailable and no repository configuration was seen.
-- **(g) Budget.** The config check uses one 3-second call from the same 7-second total as the status and show calls.
+A repository can carry configuration that makes git run a program: `core.fsmonitor`, clean, smudge and process filters, `diff.<name>.textconv`, `core.sshCommand`, `core.hooksPath`, submodule and worktree configuration. The design therefore removes git from both hooks. It does not harden git; it does not start it.
+
+- **(a) No child process anywhere in the gate and MCP sources (9.11.1).** No non-test file under `packages/gate/src` or `packages/mcp/src` imports, requires or dynamically imports `child_process` or `node:child_process`. This covers the `deps-gate` path as well: `hook-check` reads stdin, parses text, and calls the Core over `fetch`, which spawns nothing. The earlier `git.ts` helper (with its hardening arguments, environment builder and config check) does not exist and is not planned. If another feature needed a child process it would be out of scope of this spec.
+- **(b) Trusted root and event `cwd` (9.11.2).** The trusted root is `realpath(process.cwd())`, the directory the hook process runs in (the workspace root, A1). The `cwd` of the `Stop` event is only compared with it: `realpath(cwd)` must equal the root or lie inside it (`path.relative(root, candidate)` neither starts with `..` nor is absolute). It is never used to read a file or list a directory. A missing or non-string `cwd` means the trusted root. An unresolvable, NUL-containing or outside `cwd` means nothing is appended, a one-line note goes to stderr, and the exit code is 0.
+- **(c) Branch or commit from `.git/HEAD` (9.11.3).** `head-reader.ts` exports `readHead(root): { kind: 'branch' | 'commit'; value: string } | null`. Rules:
+  - It looks at `<root>/.git` only and never searches parent directories.
+  - It calls `lstat` on `.git`. A symlink, or anything that is neither a directory nor a regular file, gives `null` (`unknown`).
+  - For a directory it opens `<root>/.git/HEAD` with `O_RDONLY | O_NOFOLLOW` after an `lstat` that must report a regular file, and reads at most 256 bytes. A symlinked `HEAD` gives `null`.
+  - For a `.git` file it reads at most 256 bytes and takes the first line. The line must match `^gitdir: (.+)$`. The path must be relative, contain no NUL, no `..` segment and no absolute prefix; `realpath` of `<root>/<path>` must lie inside `realpath(root)`; and `<that>/HEAD` must be a regular file by `lstat` (not a symlink). Otherwise `null`. It then reads `HEAD` as above.
+  - Only the first line of the bytes read is used. A line with no newline within the 256 bytes, or a line containing a control character, gives `null`.
+  - Patterns: `^ref: refs/heads/(?<name>[A-Za-z0-9._/-]{1,100})$` is a branch, accepted only when no `/`-separated segment of the name is `..`. `^[0-9a-f]{40}$` or `^[0-9a-f]{64}$` is a detached commit. Any other content gives `null`.
+  - Every error (missing, unreadable, `EACCES`, `ELOOP`) gives `null`. The function never throws and starts no program.
+- **(d) Changed files from a bounded walk (9.11.4 to 9.11.6).** `bounded-walk.ts` exports `walkChanged(root, sinceMs, opts): { files: string[]; incomplete: boolean }`.
+  - Window start `sinceMs`: `journal.ts` reads the tail of `docs/kiro-journal.md` (at most 64 KiB) and takes the last line that matches `^## (\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z)(?: |$)`, where `new Date(match).toISOString() === match` (strict round trip) and the time is not later than the injected clock. With no such line, `sinceMs` is the injected clock minus a fixed look-back of 2 hours (`LOOKBACK_MS = 7_200_000`). A file whose modification time is strictly newer than `sinceMs` is changed.
+  - Traversal: iterative breadth-first over `fs.readdirSync(dir, { withFileTypes: true })`. Entries that are symbolic links (by `Dirent.isSymbolicLink()`) are skipped without being listed, read or `stat`-ed, so a symlink loop and a link pointing outside the root are never entered. Only `isDirectory()` and `isFile()` entries are used. Modification time comes from `lstat` of a regular file. File content is never read.
+  - Limits (constants in one place): depth 8, 2000 directories visited, 20000 files visited, 5000 ms wall clock measured with the injected clock between directories and every 256 files. Skipped directories by name at any depth: `.git`, `node_modules`, `dist`, `coverage`, `.cache`. The Journal file (`docs/kiro-journal.md`, compared by its resolved path) is excluded.
+  - When a limit is reached the walk stops, keeps what it found, and returns `incomplete: true`. `journal.ts` then adds the line `File list incomplete: scan limit reached.` to the entry. A directory that cannot be read is skipped; it does not set `incomplete`.
+  - Output: paths relative to the root with `/` separators, sorted by modification time (newest first) then by name, at most 20 names of at most 120 characters each with `(+N more)` for the rest. Control characters are stripped and longer names are cut at the cap.
+- **(e) Task progress (9.11.7).** The entry lists the specs whose `.kiro/specs/<spec>/tasks.md` is among the changed files: the `<spec>` segment, at most 10 names of at most 80 characters each, control characters stripped. The earlier "completed task titles" line is dropped. The reason is that completed tasks can only be told apart from open ones by comparing the file with an earlier version. The only earlier version a program-free hook can reach is one stored by git, and reading git objects needs git or a re-implementation of its object format, both outside this design. A checkbox count alone cannot show which task completed in this turn. The entry therefore says only that a task file changed.
+- **(f) No-op turns (9.6, 9.11.8).** When the walk finds no changed file (apart from the Journal), nothing is appended and the Journal is not created, also when a limit was reached. A missing or unreadable `.git/HEAD` does not suppress an entry: the branch or commit is written as `unknown` (9.6).
+- **(g) Always exit 0, within budget (9.9).** `journal-entry` wraps its whole body in one try/catch and exits 0 on any error, including malformed stdin and a failed append. The walk budget of 5 s sits under the 10-second hook timeout. The reading of stdin, the HEAD read and the journal tail read are each a few hundred bytes to 64 KiB.
+- **(h) Residual risk.** Reading names and modification times from a hostile repository cannot run anything. The remaining exposure is resource use, which the limits cap, and file names containing control characters or terminal escapes, which are stripped. `.git/HEAD` content is validated against the patterns of (c) before it is written. The hook trusts that `docs/kiro-journal.md` is a regular file under the workspace.
 
 ### Fallback_Hook (not created now)
 
@@ -701,32 +699,23 @@ Then every entry, oldest first, is appended as:
 ## 2026-12-02T14:03:11.000Z — kiro-cli
 
 - **Session:** a1b2c3d4
-- **Spec / task completed:** mcp-gate / 8.3 Verify the `Stop` event, then read only verified fields
-- **Files changed since last commit:** `packages/gate/src/journal.ts`, `docs/architecture.md`
+- **Branch or commit:** `main`
+- **Spec task files changed:** `mcp-gate`
+- **Files changed in this session window:** `packages/gate/src/journal.ts`, `docs/architecture.md`
 ```
 
-The `Stop` event holds no prompt, summary or follow-up (A6), so the entry has no Prompt, Did or Follow-up line. The prompt is omitted, not written as "unknown", because it can never be known. The entry states only what the hook can observe.
+The `Stop` event holds no prompt, summary or follow-up (A6), so the entry has no Prompt, Did or Follow-up line. The prompt is omitted, not written as "unknown", because it can never be known. The entry states only what the hook can observe by reading files.
 
 - **Date/time:** `new Date().toISOString()` via the injected clock.
 - **Surface:** `kiro-cli` when `KIRO_SESSION_ID` or `KIRO_CHAT_LOG_FILE` is set in the hook environment, otherwise `unknown`. Only presence is read, never the value. Presence for `Stop` is not verified, and the Kiro IDE may set the same variables, so the value is a best effort and the `Stop` event itself is verified on kiro-cli only.
-- **Session:** the first 8 characters of `session_id` when it matches `^[A-Za-z0-9_-]{1,128}$`, otherwise `unknown`.
-- **Working directory:** the event's `cwd` when it is an existing directory, otherwise the process working directory. The journal path stays `docs/kiro-journal.md` relative to the process working directory (the workspace root for a hook, A1).
-- **Files changed:** `git status --porcelain=v1 -z --untracked-files=all --ignore-submodules=all` (after the hardening arguments, and only after the config check of "Git trust boundary and hardening" (e) found the configuration trusted), run through the `runGit` helper (no shell) and a 3-second timeout per call (7 seconds in total, under the 10-second hook timeout). Names only. Renames list the new name. The Journal itself is excluded, so the hook does not trigger itself. At most 20 names of at most 120 characters, then "(+N more)". Control characters are stripped.
-- **Spec / task completed:** for each changed `.kiro/specs/<spec>/tasks.md`, the task lines whose checkbox is `[x]` now and was not `[x]` in `HEAD` (read with `git show HEAD:<path>`; a file without a HEAD version counts every `[x]` task as new). A task that was un-checked reports nothing. At most 10 tasks, titles capped at 80 characters, control characters stripped. `unknown` when no task completed but a file changed.
-- **Idle turns:** when no file (apart from the Journal) changed and no task completed, no entry is appended and the Journal is not created. When the `git` executable is not found (`ENOENT`), no `.git` file or directory exists in the trusted root or a parent (found by a filesystem lookup, without starting git), the event `cwd` is not accepted, or a git call after a clean config listing fails or times out, nothing is established and nothing is appended. The command still exits 0.
-- **Skipped git (exception to the idle rule, Req 9.16):** when the pre-status config check finds the repository configuration untrusted, nothing could be established about the turn, so one entry is appended instead of none. It has the date and time, the Surface and the Session fields as above, no Files and no Spec / task line, and one line:
-
-  ```markdown
-  ## 2026-12-02T14:03:11.000Z — kiro-cli
-
-  - **Session:** a1b2c3d4
-  - Git information skipped: the repository configuration is not trusted.
-  ```
-
-  The entry stays append-only, holds no environment value or raw event, and is at most one per `Stop` event. The exception does not cover the cases listed under "Idle turns" above, which append nothing.
-- **Known limitation:** the working tree is compared with the last commit, not with the state at the start of the turn. Changes that stay uncommitted from earlier turns therefore appear again in the entries of later turns, and a turn that only edits an already-modified file is indistinguishable from one that did nothing new. The entry says "since last commit" for this reason.
-- **Secrets:** `journal-entry` never writes the raw stdin JSON or any environment value. It writes only the derived fields above. Git's own output is limited to file names and task titles, both sanitised.
-- **Append-only:** implemented as `fs.appendFile`; the file is read only to decide whether a blank line must precede the entry. Earlier entries cannot be altered by this code path (Req 9.4).
+- **Session:** the first 8 characters of `session_id` when it consists only of letters, digits, `_` and `-` (`^[A-Za-z0-9_-]{1,128}$`), otherwise `unknown`.
+- **Branch or commit:** from `readHead` (see "No program execution" (c)); `unknown` when it returns `null`.
+- **Spec task files changed:** see (e); `unknown` is not written here, the line is left out when no `tasks.md` changed.
+- **Files changed:** from `walkChanged` (see (d)). Names only. The Journal itself is excluded, so the hook does not trigger itself. At most 20 names of at most 120 characters, then `(+N more)`. Control characters are stripped. Followed by `File list incomplete: scan limit reached.` when a limit was hit.
+- **Idle turns:** when no file (apart from the Journal) changed in the window, no entry is appended and the Journal is not created. The same holds when the event `cwd` is not accepted. The command still exits 0.
+- **Known limitation:** the files are selected by modification time since the previous Journal entry (or the 2-hour look-back for the first entry), not by comparison with a commit or with the state at the start of the turn. A file that another process or the user changed in the window appears in the entry even if the agent did not touch it. A change made before the previous entry does not appear. A turn that edits a file but ends with an older modification time (for example a restored timestamp) is missed. The entry labels the list "in this session window" for this reason (Req 9.10).
+- **Secrets:** `journal-entry` never writes the raw stdin JSON or any environment value. It writes only the derived fields above, all sanitised.
+- **Append-only:** implemented as `fs.appendFile`; the file is read only for its tail (window start) and to decide whether a blank line must precede the entry. Earlier entries cannot be altered by this code path (Req 9.4).
 - **Once per turn (Req 9.8):** `Stop` fired once for the one turn of the recorded session; the hook appends at most one entry per event.
 
 ## MCP Server
@@ -951,7 +940,12 @@ Tag format, e.g.:
 - `render.test.ts`: one example per state-label row; the "dead" word never appears anywhere in generated output across all example cases (a grep-style assertion over all rendered fixtures).
 - `file-cache.test.ts`: corrupt-file-is-a-miss, unwritable-directory-falls-back-to-no-op, atomic-write-survives-a-simulated-crash-mid-write (write partial `.tmp` file, assert `get` still returns the previous valid entry, not the partial one).
 - `fixture-fetch` reuse: `gate`/`mcp` tests reuse `core-analysis`'s existing fixture files directly (no duplicate fixture set) by injecting `fixtureMode: true` the same way `audit.fixture.test.ts` does.
-- `journal.test.ts`: runs against a temporary git repository (`git init` in the OS temp directory, local user, one commit; no network). Covers: idle turn appends nothing and creates no file, changed files listed, count and length caps, control characters stripped, renames, `[ ]`→`[x]` detection (and un-checked reports nothing), untracked `tasks.md`, the Journal excluded, append-only (earlier bytes unchanged), missing or malformed fields fall back to `unknown`, `fixtures/hooks/stop-event.json` as input, no env value and no raw event in the output, malformed stdin exits 0, git failure (injected runner) appends nothing and exits 0.
+- `journal.test.ts`: runs in a temporary directory built with plain `fs` writes only (no `git` executable is needed or started), with the process working directory pointed at it and a fake clock. Covers: idle turn appends nothing and creates no file, changed files listed, count and length caps, control characters stripped, the Journal excluded, window start from the last journal heading (and from the 2-hour look-back when none parses, when a heading is malformed, or when it is later than the clock), spec task files listed (cap of 10, name cap of 80) and no completed-task titles, append-only (earlier bytes unchanged), missing or malformed `session_id`, `cwd` and `.git/HEAD` fall back to `unknown`, `cwd` outside the trusted root appends nothing, `fixtures/hooks/stop-event.json` as input, no env value and no raw event in the output, malformed stdin and a failing append both exit 0.
+- `head-reader.test.ts`: branch, detached 40- and 64-hex commit, and hostile input giving `null`: control characters, a line over 256 bytes, an uppercase hex id, a 41-character id, a branch with `..` segments or with characters outside `[A-Za-z0-9._/-]`, a branch over 100 characters, `gitdir:` with an absolute path, with `..`, with a path that resolves outside the root through a symlink, a `.git` that is a symlink, a `HEAD` that is a symlink, and a `gitdir:` target whose `HEAD` is a symlink; plus the valid `gitdir: .git-worktree` relative case.
+- `bounded-walk.test.ts`: depth limit (a file at depth 9 is not found, `incomplete` true), directory-count limit (2000), file-count limit (20000, using a stubbed `readdirSync` to avoid creating that many files), the 5-second budget with a fake clock, a symlink loop (not entered, terminates), a symlink to a directory outside the root (not listed), a symlink to a file (not reported), the skipped directories at several depths, the exclusion of the Journal, the mtime boundary (equal to the window start is not newer), and that no file content is read (a spy on `readFile*` and `open` records zero calls).
+- **No-execution tests (Req 9.11.9, 9.11.10):**
+  - Three temporary repositories are written by hand with `fs` calls: one with `core.fsmonitor` in `.git/config` pointing at a script that would create a marker file, one with a clean filter in `.git/config` plus a `.gitattributes` that applies it and a filter script that would create a marker, and one with `extensions.worktreeConfig=true` and a `config.worktree` that sets a command-bearing key whose command would create a marker. Each contains a changed file. For each, the test runs `journal-entry` in-process (`hook-check` is run the same way for an install and a non-install command) and asserts: an entry is produced, the marker file does not exist, and a spy that wraps every export of `node:child_process` (`spawn`, `spawnSync`, `exec`, `execSync`, `execFile`, `execFileSync`, `fork`), installed with `vi.mock` before the modules load, recorded zero calls.
+  - A static test lists every non-test `*.ts` and `*.js` file under `packages/gate/src` and `packages/mcp/src` (and the `bin/` shims) and fails when any of them contains `child_process` in an import, `require` or dynamic `import()`. The `hook-check` module graph (`cli.ts`, `parse-command.ts`, `validate-name.ts`, `gate.ts`, `render.ts`, `node-deps.ts`, `file-cache.ts`) is named in the test so a failure points at the path of Requirement 9.11.1. The same test asserts that `packages/gate/src/git.ts` and `packages/gate/src/git.test.ts` do not exist.
 
 ### Hook contract (probe-verified, plus open checks)
 
@@ -965,7 +959,7 @@ Two checks stay manual and open: the manual checklist in task 6.3 checks A5 in t
 
 ## Risks and Open Questions
 
-1. **Hook contract: verified on kiro-cli 3.8.1 only.** Assumptions A1–A4 and A7–A9 were verified by an external probe on 2 December 2026 (kiro-cli 3.8.1, v3 engine) and the design relies on them: stdin shape, matcher `shell`, exit 2 as the only blocking code, v3-only hook loading, and stderr wording that steers the agent. A6 (the `Stop` command hook and its event) was verified on kiro-cli 3.8.1 as well. Two things stay unverified and must not be relied on: the Kiro IDE (A5, and `Stop` there) and `agent`-type hooks. The `Stop` event holds no prompt, so the Journal omits it, and the entry is derived from git (see "Journal Entry Format" for the limitation that uncommitted changes of earlier turns reappear). If A5 fails, only `hook-check` input extraction or the exit-code handling would change; parsing, validation, verdict and rendering consume a plain `commandLine: string` and are unaffected. The probe also showed that a hook can fail silently: a session on the v2 engine does not load `.kiro/hooks/*.json`, so the install runs unchecked. Documentation, scripted tests and the demo recording must use `--v3` and `--trust-workspace`.
+1. **Hook contract: verified on kiro-cli 3.8.1 only.** Assumptions A1–A4 and A7–A9 were verified by an external probe on 2 December 2026 (kiro-cli 3.8.1, v3 engine) and the design relies on them: stdin shape, matcher `shell`, exit 2 as the only blocking code, v3-only hook loading, and stderr wording that steers the agent. A6 (the `Stop` command hook and its event) was verified on kiro-cli 3.8.1 as well. Two things stay unverified and must not be relied on: the Kiro IDE (A5, and `Stop` there) and `agent`-type hooks. The `Stop` event holds no prompt, so the Journal omits it, and the entry is derived by reading files, with no program run (see "Journal Entry Format" for the limitation that files are selected by modification time since the previous entry). If A5 fails, only `hook-check` input extraction or the exit-code handling would change; parsing, validation, verdict and rendering consume a plain `commandLine: string` and are unaffected. The probe also showed that a hook can fail silently: a session on the v2 engine does not load `.kiro/hooks/*.json`, so the install runs unchecked. Documentation, scripted tests and the demo recording must use `--v3` and `--trust-workspace`.
 2. **A hook *timeout* (external kill) cannot be made Fail-Open by the gate process itself.** The probe showed that exit code 1 does not block, so a gate that crashes or fails to start (non-zero exit other than 2) lets the install run, which is the intended Fail_Open. What a hook timeout does to the tool call was not probed and is not assumed. Mitigation: keep the 15-second hook timeout above the 10-second per-request Core timeout plus process start, make non-install commands exit before any network or Core import, and record observed timing in the Journal.
 3. **`checkPackage` is a new `core-analysis` export, not yet implemented.** This design treats it as an addition to `packages/core` that must land (or already exist) before `mcp-gate` tasks can call it; if `core-analysis`'s tasks are already closed, the `mcp-gate` implementation plan must add this file under the same SPDX header and testing conventions as the rest of `core`, which is a cross-spec dependency worth flagging explicitly to whoever sequences the task lists.
 4. **Matcher `shell` is verified for kiro-cli 3.8.1 (A3), not for the IDE.** The probe confirmed that `shell` matches the shell tool `execute_bash`. If the IDE check (A5) shows that `shell` does not match there, the fix is an explicit matcher for the tool name verified in the IDE, plus the Fallback_Hook (Req 8.12) for that surface only. No such change is made before the check fails.
