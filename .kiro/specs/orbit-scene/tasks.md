@@ -81,14 +81,14 @@ Conventions for every task:
     - Files: `packages/web/src/sample.test.ts`, `packages/web/src/table/table.test.ts`
     - **Validates: Requirements 2.3, 2.4, 2.6, 2.7, 5.1–5.6, 17.8, 18.5**
 
-- [ ] 2. Publish the slice on GitHub Pages
-  - [ ] 2.1 Add the Pages workflow `.github/workflows/pages.yml`
+- [x] 2. Publish the slice on GitHub Pages
+  - [x] 2.1 Add the Pages workflow `.github/workflows/pages.yml`
     - Trigger on push to the default branch and on manual dispatch; `permissions: contents: read, pages: write, id-token: write`
     - Steps: checkout, setup-node 26, `npm ci`, `npm test`, `npm run build`, `actions/upload-pages-artifact` with path `packages/web/dist`, `actions/deploy-pages`
     - No secret, token or credential beyond the built-in `GITHUB_TOKEN` permissions
     - _Requirements: 16.5, 16.6, 16.7_
 
-  - [ ] 2.2 Write the build and deployment checks
+  - [x] 2.2 Write the build and deployment checks
     - Assert `vite.config.ts` sets `base: './'`
     - Run a Vite build to a temporary directory and assert `index.html` references only relative asset URLs (no leading `/`), and the fixtures, sample manifests and successors data are part of the output
     - Assert the workflow deploys `packages/web/dist` and contains no `secrets.` reference; assert neither the workflow nor `.kiro/settings/mcp.json` contains a token-like string
