@@ -79,7 +79,7 @@ describe("fetchNpmDataDetailed — fixture acceptance suite", () => {
     expect(data!.deprecatedPinned).toBe(
       "request has been deprecated, see https://github.com/request/request/issues/3142"
     );
-    expect(data!.repositoryUrl).toBeUndefined(); // git+/git: scheme rejected (safeRegistryUrl)
+    expect(data!.repositoryUrl).toBe("https://github.com/request/request");
     expect(calls()).toBe(2);
     const facts = evidence.map((e) => e.fact).join(" | ");
     expect(facts).toContain("2.88.2");
@@ -112,7 +112,7 @@ describe("fetchNpmDataDetailed — fixture acceptance suite", () => {
     );
     expect(data!.latestVersion).toBe("1.4.8");
     expect(data!.deprecated).toBe("Use uuid module instead");
-    expect(data!.repositoryUrl).toBeUndefined(); // git+/git: scheme rejected (safeRegistryUrl)
+    expect(data!.repositoryUrl).toBe("https://github.com/broofa/node-uuid");
     expect(calls()).toBe(1);
   });
 
@@ -125,7 +125,7 @@ describe("fetchNpmDataDetailed — fixture acceptance suite", () => {
     );
     expect(data!.latestVersion).toBe("1.3.0");
     expect(data!.deprecated).toBe("use String.prototype.padStart()");
-    expect(data!.repositoryUrl).toBeUndefined(); // git+/git: scheme rejected (safeRegistryUrl)
+    expect(data!.repositoryUrl).toBe("https://github.com/stevemao/left-pad");
     // Deprecated latest, unpinned: only the /latest request is issued, so
     // the publish date of the latest version is unavailable (empty string).
     expect(data!.latestPublishedAt).toBe("");
@@ -145,7 +145,7 @@ describe("fetchNpmDataDetailed — fixture acceptance suite", () => {
     expect(data!.latestPublishedAt).toBe("2019-09-22T23:46:07.522Z");
     expect(data!.deprecated).toBeUndefined();
     expect(data!.deprecatedPinned).toBeUndefined();
-    expect(data!.repositoryUrl).toBeUndefined(); // git+/git: scheme rejected (safeRegistryUrl)
+    expect(data!.repositoryUrl).toBe("https://github.com/Marak/colors.js");
     expect(calls()).toBe(2);
   });
 
@@ -159,7 +159,7 @@ describe("fetchNpmDataDetailed — fixture acceptance suite", () => {
     expect(data!.latestVersion).toBe("5.3.0");
     expect(data!.latestPublishedAt).toBe("2026-10-09T12:56:54.505Z");
     expect(data!.deprecated).toBeUndefined();
-    expect(data!.repositoryUrl).toBeUndefined(); // git+/git: scheme rejected (safeRegistryUrl)
+    expect(data!.repositoryUrl).toBe("https://github.com/expressjs/express");
     expect(calls()).toBe(2);
   });
 
@@ -172,7 +172,7 @@ describe("fetchNpmDataDetailed — fixture acceptance suite", () => {
     expect(data!.latestVersion).toBe("4.18.1");
     expect(data!.latestPublishedAt).toBe("2026-04-01T21:01:20.458Z");
     expect(data!.deprecated).toBeUndefined();
-    expect(data!.repositoryUrl).toBeUndefined(); // git+/git: scheme rejected (safeRegistryUrl)
+    expect(data!.repositoryUrl).toBe("https://github.com/lodash/lodash");
   });
 
   it("8. ms (unpinned) — silent since 2020, extracts time-map publish date", async () => {
@@ -183,7 +183,7 @@ describe("fetchNpmDataDetailed — fixture acceptance suite", () => {
     );
     expect(data!.latestVersion).toBe("2.1.3");
     expect(data!.latestPublishedAt).toBe("2020-12-08T13:54:35.223Z");
-    expect(data!.repositoryUrl).toBeUndefined(); // git+/git: scheme rejected (safeRegistryUrl)
+    expect(data!.repositoryUrl).toBe("https://github.com/vercel/ms");
   });
 
   it("9. chalk (unpinned) — healthy, 2026 release", async () => {
@@ -195,7 +195,7 @@ describe("fetchNpmDataDetailed — fixture acceptance suite", () => {
     expect(data!.latestVersion).toBe("6.0.1");
     expect(data!.latestPublishedAt).toBe("2026-09-27T03:40:44.397Z");
     expect(data!.deprecated).toBeUndefined();
-    expect(data!.repositoryUrl).toBeUndefined(); // git+/git: scheme rejected (safeRegistryUrl)
+    expect(data!.repositoryUrl).toBe("https://github.com/chalk/chalk");
   });
 
   it("10. debug (pinned 4.3.4) — healthy latest, pinned version not deprecated", async () => {
@@ -209,7 +209,7 @@ describe("fetchNpmDataDetailed — fixture acceptance suite", () => {
     expect(data!.latestPublishedAt).toBe("2025-09-13T17:25:19.732Z");
     expect(data!.deprecated).toBeUndefined();
     expect(data!.deprecatedPinned).toBeUndefined();
-    expect(data!.repositoryUrl).toBeUndefined(); // git+/git: scheme rejected (safeRegistryUrl)
+    expect(data!.repositoryUrl).toBe("https://github.com/debug-js/debug");
     expect(calls()).toBe(2);
   });
 });

@@ -118,27 +118,63 @@ async function fetchJsonDoc<T>(
 }
 
 /**
+ * Map a git-style repository value to an https/http URL string (not yet
+ * validated), or `undefined` when the form is not recognised.
+ *
+ * Recognised: `git+https:`/`git+http:`/`git+ssh:`/`git+git:`, plain
+ * `ssh:`/`git:`, plain `https:`/`http:`, the scp-like `git@host:path`
+ * (only when the value has no `://` and starts with `git@`), and the
+ * `github:owner/repo` and `owner/repo` shorthands.
+ */
+function mapRepositoryForm(raw: string): string | undefined {
+  const gh = /^github:([^/\s]+)\/(.+)$/i.exec(raw);
+  if (gh) return `https://github.com/${gh[1]}/${gh[2]}`;
+  if (/^[\w.-]+\/[\w.-]+$/.test(raw)) return `https://github.com/${raw}`;
+
+  if (!raw.includes("://")) {
+    const scp = /^git@([^:/\\@\s]+):\/?(.+)$/.exec(raw);
+    return scp ? `https://${scp[1]}/${scp[2]}` : undefined;
+  }
+
+  const m = /^(?:git\+)?(https?|ssh|git):\/\/([^/?#\\]*)(.*)$/i.exec(raw);
+  if (!m) return undefined;
+  const scheme = m[1]!.toLowerCase();
+  // Drop user-info (everything up to the last "@" of the authority).
+  let host = m[2]!.slice(m[2]!.lastIndexOf("@") + 1);
+  // A port on ssh:/git: names the ssh/git daemon, not an https endpoint.
+  if (scheme === "ssh" || scheme === "git") host = host.replace(/:\d*$/, "");
+  if (host.length === 0) return undefined;
+  return `https://${host}${m[3]!}`;
+}
+
+/**
  * Repository URL: `repository.url` or the string form of `repository`.
  *
- * The value is registry-supplied and therefore untrusted. The npm
- * shorthands "github:owner/repo" and "owner/repo" are normalised to an
- * https GitHub URL; every result, normalised or not, is then passed
- * through `safeRegistryUrl`, which rejects non-http(s) protocols (this
- * includes `git+https:`, `git+ssh:` and `git:` forms), whitespace and
- * control characters (security requirement on registry-supplied URLs).
+ * The value is registry-supplied and therefore untrusted. Git-style forms
+ * and the npm shorthands are mapped to an https URL (scheme set to https,
+ * `git+` prefix, user-info and trailing `.git` removed); every result is
+ * then passed through `safeRegistryUrl`, which still rejects every
+ * non-http(s) scheme, whitespace and control characters. Values that
+ * cannot be mapped to a valid http(s) URL yield `undefined`.
  */
 function repositoryUrlFrom(
   repo: { url?: string } | string | undefined
 ): string | undefined {
   const raw = typeof repo === "string" ? repo : repo?.url;
-  if (raw === undefined) return undefined;
+  if (typeof raw !== "string") return undefined;
 
-  const gh = /^github:([^/\s]+)\/(.+?)(?:\.git)?$/i.exec(raw);
-  if (gh) return safeRegistryUrl(`https://github.com/${gh[1]}/${gh[2]}`);
-  if (/^[\w.-]+\/[\w.-]+$/.test(raw)) {
-    return safeRegistryUrl(`https://github.com/${raw}`);
-  }
-  return safeRegistryUrl(raw);
+  const mapped = mapRepositoryForm(raw);
+  if (mapped === undefined) return undefined;
+  // Validate first: `new URL` silently strips tabs and newlines.
+  if (safeRegistryUrl(mapped) === undefined) return undefined;
+
+  const url = new URL(mapped);
+  url.username = "";
+  url.password = "";
+  // A plain http(s) value is passed through as published; mapped forms
+  // lose a trailing ".git".
+  if (!/^https?:\/\//i.test(raw)) url.pathname = url.pathname.replace(/\.git$/i, "");
+  return safeRegistryUrl(url.href);
 }
 
 // ---------------------------------------------------------------------------
