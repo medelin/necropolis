@@ -3,6 +3,7 @@
 import type { CoreDeps, RegistryData } from "./types.js";
 import { CACHE_TTL_MS } from "./types.js";
 import type { EvidenceItem } from "../scoring/scorer.js";
+import { safeRegistryUrl } from "./safe-url.js";
 
 /** The PyPI trove classifier that marks a package as explicitly inactive. */
 const INACTIVE_CLASSIFIER = "Development Status :: 7 - Inactive";
@@ -140,16 +141,28 @@ function earliestUploadTime(files: PyFile[]): string | null {
   return earliest;
 }
 
-/** Repository URL preference order: Repository, Source Code, Source, home_page. */
+/**
+ * Repository URL preference order: Repository, Source Code, Source,
+ * home_page.  Every candidate is registry-supplied and therefore
+ * untrusted: each is passed through `safeRegistryUrl`, which rejects
+ * non-http(s) protocols, whitespace, and control characters, so only a
+ * canonical absolute http(s) URL can be returned (security requirement
+ * on registry-supplied URLs).
+ */
 function repositoryUrlFrom(info: PyInfo): string | undefined {
   const urls = info.project_urls ?? undefined;
-  return (
-    urls?.["Repository"] ??
-    urls?.["Source Code"] ??
-    urls?.["Source"] ??
-    info.home_page ??
-    undefined
-  );
+  const candidates = [
+    urls?.["Repository"],
+    urls?.["Source Code"],
+    urls?.["Source"],
+    info.home_page ?? undefined,
+  ];
+  for (const candidate of candidates) {
+    if (candidate === undefined) continue;
+    const safe = safeRegistryUrl(candidate);
+    if (safe !== undefined) return safe;
+  }
+  return undefined;
 }
 
 /** True when the pinned release is yanked, at either the info or file level. */

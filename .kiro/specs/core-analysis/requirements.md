@@ -28,6 +28,8 @@ The `core-analysis` feature is the pure engine that powers Necropolis. It runs u
 - **Report_Renderer**: The module that serialises an audit result to Markdown.
 - **Audit_Function**: The exported `audit(manifestText, kind)` function that orchestrates parsing, fetching, scoring, and reporting.
 - **Cache**: The injected interface for 24-hour response caching (memory + `sessionStorage` in the browser; file cache at `~/.cache/necropolis/` in Node).
+- **Registry-supplied URL**: A URL taken from registry or data-file content (for example an npm `repository` field, a PyPI `project_urls` entry, or a `source_url` in `data/successors.json`), as opposed to one built by the Core's own code.
+- **Safe_URL_Helper**: The shared pure helper `safeRegistryUrl` in `packages/core/src/sources/safe-url.ts` that validates a Registry-supplied URL.
 
 ## Requirements
 
@@ -177,3 +179,23 @@ The `core-analysis` feature is the pure engine that powers Necropolis. It runs u
 3. THE fixture suite SHALL include at least one sample `requirements.txt` manifest and one sample `package.json` manifest, each containing approximately 15 packages.
 4. WHEN tests run, THE Core test suite SHALL use only fixture responses and SHALL NOT issue any network request; any test that would require a live request SHALL fail with a descriptive error naming the URL that was requested.
 5. THE fixture files SHALL record the capture date so that age-based state calculations in tests use that date as the reference point, ensuring test results remain stable as calendar time passes.
+
+---
+
+### Requirement 10: Registry-Supplied URL Safety
+
+**User Story:** As a developer who pastes audit output into issues and opens links from the Manifest, I want every URL that comes from registry or data-file content to be validated and escaped, so that a hostile package cannot inject a script link, break a Markdown table, or alter a request URL.
+
+#### Acceptance Criteria
+
+1. THE Safe_URL_Helper SHALL reject any input that is empty or contains whitespace or control characters, parse the input with the standard `URL` class, accept only the `https:` and `http:` protocols, and return the canonical `href`; for every other input THE Safe_URL_Helper SHALL return `undefined`, and THE Safe_URL_Helper SHALL use no Node-only or DOM-only API beyond `URL`.
+2. THE Safe_URL_Helper SHALL reject `javascript:`, `data:`, `ftp:`, `file:`, `git+https:`, `git+ssh:`, `git:` and scheme-relative (`//host`) input.
+3. WHEN the npm_Client reads a repository URL, THE npm_Client SHALL keep normalising the `github:owner/repo` and `owner/repo` shorthands to an https GitHub URL, and SHALL pass every result, normalised or not, through the Safe_URL_Helper, dropping the URL (leaving `repositoryUrl` undefined) when the Safe_URL_Helper rejects it.
+4. WHEN the PyPI_Client reads a repository URL from `project_urls` (Repository, Source Code, Source) or `home_page`, THE PyPI_Client SHALL pass each candidate through the Safe_URL_Helper in that preference order and use the first accepted one, or leave `repositoryUrl` undefined.
+5. WHEN a successor entry is read from `data/successors.json`, THE Core SHALL pass its `source_url` through the Safe_URL_Helper and SHALL drop the entry when the Safe_URL_Helper rejects it.
+6. THE OSV_Client SHALL percent-encode an advisory id taken from registry data before placing the id in a request URL, so that the id cannot add path segments, query strings or whitespace.
+7. THE Core SHALL NOT store any Registry-supplied URL in a result or in an evidence item `source_url` unless the Safe_URL_Helper has accepted the URL.
+8. WHEN the Report_Renderer writes a URL into a Markdown link target, THE Report_Renderer SHALL percent-encode the characters `(`, `)`, `[`, `]`, `<` and `>` so that the URL cannot end the link.
+9. THE Report_Renderer SHALL escape pipes, newlines, square brackets and angle brackets in registry-supplied text used as link text or table cell content, and SHALL strip backticks from package names written inside inline code, so that no name can break a table row, open a link or inject an HTML tag.
+
+Note: because the Safe_URL_Helper rejects `git+https:`, `git+ssh:` and `git:`, npm repository URLs using those schemes are not kept as `repositoryUrl`.

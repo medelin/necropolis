@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 import type { Successor } from '../scoring/scorer.js';
+import { safeRegistryUrl } from '../sources/safe-url.js';
 
 /**
  * Successor suggestions, keyed by the package they succeed.
@@ -39,8 +40,11 @@ function coerceSuccessor(key: string, raw: unknown): Successor | null {
   const name = typeof raw.name === 'string' ? raw.name.trim() : '';
   const sourceUrl =
     typeof raw.source_url === 'string' ? raw.source_url.trim() : '';
-  if (!key.trim() || !name || !/^https?:\/\//.test(sourceUrl)) return null;
-  return { name, source_url: sourceUrl };
+  // The source URL is registry/curated-file supplied, hence untrusted:
+  // accept only clean, canonical absolute http(s) URLs.
+  const safe = safeRegistryUrl(sourceUrl);
+  if (!key.trim() || !name || safe === undefined) return null;
+  return { name, source_url: safe };
 }
 
 /**

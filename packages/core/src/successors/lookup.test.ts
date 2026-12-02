@@ -132,3 +132,17 @@ describe('successorsFromJson properties', () => {
     );
   });
 });
+
+describe('successor source URL safety', () => {
+  it('drops successors whose source_url is not a clean http(s) URL', async () => {
+    const { successorsFromJson } = await import('./lookup.js');
+    const map = successorsFromJson({
+      a: { name: 'x', source_url: 'javascript:alert(1)' },
+      b: { name: 'x', source_url: 'https://example.com/a b' },
+      c: { name: 'x', source_url: 'ftp://example.com/' },
+      d: { name: 'x', source_url: 'https://example.com/ok' },
+    });
+    expect([...map.keys()]).toEqual(['d']);
+    expect(map.get('d')!.source_url).toBe('https://example.com/ok');
+  });
+});

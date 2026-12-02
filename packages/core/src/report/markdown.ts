@@ -12,11 +12,37 @@ const STATE_EMOJI: Record<State, string> = {
 };
 
 /**
- * Escape cell content for Markdown pipe tables: pipes are escaped and
- * newlines (which would break the row) are replaced with spaces.
+ * Escape cell and link-text content for Markdown: pipes are escaped and
+ * newlines (which would break the row) are replaced with spaces; square
+ * brackets are backslash-escaped so no registry-supplied name or label can
+ * open or close a link prematurely.
  */
 function cell(text: string): string {
-  return text.replace(/\|/g, '\\|').replace(/\r?\n/g, ' ');
+  return text
+    .replace(/\|/g, '\\|')
+    .replace(/\r?\n/g, ' ')
+    .replace(/\[/g, '\\[')
+    .replace(/\]/g, '\\]')
+    .replace(/</g, '\\<')
+    .replace(/>/g, '\\>');
+}
+
+/**
+ * Percent-encode the Markdown-significant characters `( ) [ ] < >` in a
+ * URL so a registry-supplied source URL can never break out of the link
+ * target (security requirement on registry-supplied URLs).
+ */
+function mdLinkUrl(url: string): string {
+  // encodeURIComponent leaves ( and ) alone, so encode by code point.
+  return url.replace(
+    /[()<>[\]]/g,
+    (c) => '%' + c.charCodeAt(0).toString(16).toUpperCase().padStart(2, '0'),
+  );
+}
+
+/** Backtick-free form of a package name for use inside inline code. */
+function inlineCode(text: string): string {
+  return text.replace(/`/g, "'");
 }
 
 /** Trim a full name to the part after the last scope segment, for display. */
@@ -117,7 +143,7 @@ export function renderMarkdown(result: AuditResult): string {
     for (const pkg of result.packages) {
       for (const item of pkg.evidence) {
         lines.push(
-          `- \`${pkg.entry.name}\`: [${cell(sourceLabel(item))}](${item.source_url}) · observed ${item.observed_at}`
+          `- \`${inlineCode(pkg.entry.name)}\`: [${cell(sourceLabel(item))}](${mdLinkUrl(item.source_url)}) · observed ${item.observed_at}`
         );
       }
     }

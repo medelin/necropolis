@@ -275,7 +275,10 @@ export async function fetchOsvVulnDetail(
   deps: CoreDeps,
   evidence: EvidenceItem[] = []
 ): Promise<unknown> {
-  const url = `https://api.osv.dev/v1/vulns/${id}`;
+  // The advisory id comes straight from an OSV/registry response and is
+  // therefore untrusted: percent-encode it so it can neither inject path
+  // segments, query strings, nor whitespace into the request URL.
+  const url = `https://api.osv.dev/v1/vulns/${encodeURIComponent(id)}`;
 
   const cached = deps.cache.get(url);
   if (cached !== undefined) {

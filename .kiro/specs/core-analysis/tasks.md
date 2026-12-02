@@ -255,6 +255,13 @@ Build the pure analysis engine in `packages/core` — a TypeScript ES-module pac
 - [x] 14. Final checkpoint — Ensure all tests pass
   - Ensure all tests pass, ask the user if questions arise.
 
+- [x] 15. Security fix: validate registry-supplied URLs
+  - (a) Create `packages/core/src/sources/safe-url.ts` exporting `safeRegistryUrl(raw: string): string | undefined`: reject empty input and input containing whitespace or control characters, parse with `new URL`, accept only `https:` and `http:`, return the canonical `href`
+  - (b) Apply `safeRegistryUrl` in `sources/npm.ts` (after the `github:` and `owner/repo` shorthand normalisation), in `sources/pypi.ts` (Repository, Source Code, Source, then `home_page`, first accepted wins), and in `successors/lookup.ts` (`source_url`, dropping the entry when rejected); percent-encode the advisory id in `sources/osv.ts` `fetchOsvVulnDetail`
+  - (c) In `report/markdown.ts`, percent-encode parentheses, square brackets and angle brackets in link targets; escape pipes, newlines, square brackets and angle brackets in link text and table cells; strip backticks inside inline code
+  - (d) Tests: add `sources/safe-url.test.ts`, `sources/registry-url-safety.test.ts`, `successors/lookup.test.ts`; extend `report/markdown.test.ts`; update `sources/npm_client.fixture.test.ts` expectations so `git+https:`, `git+ssh:` and `git:` repository URLs now yield `undefined`
+  - _Requirements: 10.1–10.9_
+
 ## Notes
 
 - Tasks marked with `*` are optional and can be skipped for a faster MVP
@@ -287,7 +294,8 @@ Build the pure analysis engine in `packages/core` — a TypeScript ES-module pac
     { "id": 14, "tasks": ["13.1"] },
     { "id": 15, "tasks": ["13.2", "13.3"] },
     { "id": 16, "tasks": ["13.4"] },
-    { "id": 17, "tasks": ["14"] }
+    { "id": 17, "tasks": ["14"] },
+    { "id": 18, "tasks": ["15"] }
   ]
 }
 ```

@@ -18,6 +18,7 @@ packages/core/
 │   ├── pypi.ts               # PyPI_Client          → Req 3
 │   ├── npm.ts                # npm_Client           → Req 4
 │   ├── osv.ts                # OSV_Client           → Req 5
+│   ├── safe-url.ts           # safeRegistryUrl: validates registry-supplied URLs → Req 10
 │   ├── concurrency.ts        # 6-request limiter    → Req 7.2
 │   ├── fixture-fetch.ts      # Fixture-mode adapter → Req 7.7, 9
 │   └── types.ts              # RegistryData, FetchFn, Clock, Cache
@@ -120,6 +121,8 @@ export interface RegistryData {
   vulnerabilities?: string[];     // advisory IDs from OSV batch
 }
 ```
+
+`repositoryUrl`, evidence `source_url` values and `Successor.source_url` that come from registry or data-file content are only ever set from the output of `safeRegistryUrl` (see "Registry-supplied URL safety (Req 10)").
 
 ### Scoring types
 
@@ -358,6 +361,34 @@ export function makeLimitedFetch(fetch: FetchFn, limit = 6): FetchFn {
 
 `audit()` wraps the injected `FetchFn` with `makeLimitedFetch` before passing it to the clients.
 
+### Registry-supplied URL safety (Req 10)
+
+Shared pure helper in `packages/core/src/sources/safe-url.ts`:
+
+```ts
+export function safeRegistryUrl(raw: string): string | undefined;
+```
+
+Algorithm:
+
+1. Return `undefined` if `raw` is empty or contains any whitespace or control character (`[\s\u0000-\u001f\u007f-\u009f]`).
+2. Parse with `new URL(raw)` inside try/catch; return `undefined` on a throw. Scheme-relative input (`//host`) has no base and therefore throws.
+3. Return `undefined` unless `url.protocol` is `https:` or `http:`.
+4. Return `url.href`.
+
+This rejects `javascript:`, `data:`, `ftp:`, `file:`, `git+https:`, `git+ssh:` and `git:`. The helper uses nothing beyond the standard `URL` class.
+
+Call sites:
+
+| Site | Behaviour |
+|---|---|
+| `sources/npm.ts` `repositoryUrlFrom` | Keeps normalising the `github:owner/repo` and `owner/repo` shorthands to `https://github.com/...`, then passes the result through the helper. `git+https:`, `git+ssh:` and `git:` URLs are therefore dropped and `repositoryUrl` stays undefined. |
+| `sources/pypi.ts` `repositoryUrlFrom` | Candidates in order: `project_urls` Repository, Source Code, Source, then `home_page`. The first candidate the helper accepts wins; otherwise `repositoryUrl` is undefined. |
+| `successors/lookup.ts` `coerceSuccessor` | `source_url` must pass the helper, otherwise the entry is dropped. |
+| `sources/osv.ts` `fetchOsvVulnDetail` | The advisory id is passed through `encodeURIComponent` before it is placed in the request URL, so it cannot add path segments, a query string or whitespace. |
+
+URLs built by our own code (registry endpoints, OSV endpoints) are not passed through the helper.
+
 ### npm light-endpoint decision (Req 4.1–4.2)
 
 `GET /latest` is always fetched first because it returns the latest version, deprecation message, and repository URL in a single small response; the full document (`GET /<name>`) is fetched lazily only when the package is neither deprecated nor 404, since the full document's `time` map is needed only to determine whether the package is adrift or a wreck.
@@ -457,7 +488,10 @@ Tag comment format in test files:
 
 - `config.test.ts`: threshold constants exported correctly.
 - `epitaph.test.ts`: one test per state/signal combination from the template table.
-- `markdown.test.ts`: renderer produces correct table headers, footnote links, no HTML tags.
+- `markdown.test.ts`: renderer produces correct table headers, footnote links, no HTML tags. Hostile-URL and hostile-name cases: URLs containing `( ) [ ] < >` are percent-encoded in link targets; pipes, newlines, brackets and angle brackets in names and text are escaped; backticks in package names are replaced with `'`.
+- `safe-url.test.ts`: rejects `javascript:`, `data:`, `ftp:`, `file:`, scheme-relative input, and input containing a space, tab or newline; accepts `https:` and `http:` URLs; includes a property test that any returned value is an `http:`/`https:` `href` with no whitespace or control characters.
+- `registry-url-safety.test.ts`: the npm and PyPI clients drop unsafe repository URLs (`repositoryUrl` stays undefined), including npm `git+https:`/`git+ssh:`/`git:` URLs, and PyPI falls through to the next accepted candidate.
+- Successors lookup test (`successors/lookup.test.ts`): an entry whose `source_url` is rejected by the helper is dropped.
 - `scorer.test.ts`: boundary values at exactly 24 and 48 months; ring-count thresholds at 1, 2, 3, 6 advisories; `contaminated = false` when no pinned version.
 - `concurrency.test.ts`: at most 6 in-flight fetches at any point (mock timer + counter).
 - `fixture-fetch.test.ts`: URL-to-path mapping; throws descriptive error for unknown URLs.
@@ -497,3 +531,9 @@ Evidence links appear below the table as footnote-style references:
 ```
 
 No HTML tags anywhere; standard Markdown pipe-table syntax only.
+
+**Escaping rules (Req 10.8–10.9, `report/markdown.ts`):**
+
+- `mdLinkUrl` percent-encodes `(`, `)`, `[`, `]`, `<` and `>` by code point (`%28 %29 %5B %5D %3C %3E`) so a URL cannot end the link. `encodeURIComponent` is not used because it leaves parentheses alone.
+- `cell()` escapes `|`, replaces newlines with spaces, and backslash-escapes `[`, `]`, `<` and `>` in link text and table cells.
+- Backticks in package names written inside inline code are replaced with `'`.

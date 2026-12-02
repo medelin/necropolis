@@ -291,3 +291,39 @@ describe('renderMarkdown', () => {
     expect(cellCount(rows[0])).toBe(6);
   });
 });
+
+describe('renderMarkdown: hostile URLs and names', () => {
+  it('percent-encodes ( ) [ ] < > in link targets so a URL cannot break out', () => {
+    const hostile = 'https://example.com/a(b)[c]<d>e';
+    const result: AuditResult = {
+      summary: { ...zeroSummary(), alive: 1 },
+      packages: [
+        pkg(entry('p'), {
+          evidence: [
+            { fact: 'f', source_url: hostile, observed_at: '2026-10-31T12:00:00.000Z' },
+          ],
+        }),
+      ],
+      warnings: [],
+    };
+    const md = renderMarkdown(result);
+    expect(md).toContain('(https://example.com/a%28b%29%5Bc%5D%3Cd%3Ee)');
+    const target = /\]\(([^\n]*)\) · observed/.exec(md)![1];
+    expect(target).not.toMatch(/[()[\]<>]/);
+  });
+
+  it('escapes ( ) [ ] < > and | in package names so tables and links stay intact', () => {
+    const name = 'ev](http://x)|[il<b>';
+    const result: AuditResult = {
+      summary: { ...zeroSummary(), alive: 1 },
+      packages: [pkg(entry(name), { epitaph: 'e](http://y)|<i>' })],
+      warnings: [],
+    };
+    const md = renderMarkdown(result);
+    const row = md.split('\n').find((l) => l.includes('ev'))!;
+    // Unescaped pipes are the only column separators: exactly 6 in a 5-column row.
+    expect(row.replace(/\\\|/g, '').match(/\|/g)).toHaveLength(6);
+    // Every bracket and angle bracket is backslash-escaped.
+    expect(row.replace(/\\[\][[<>|]/g, '')).not.toMatch(/[\][<>]/);
+  });
+});
