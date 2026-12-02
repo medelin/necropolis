@@ -168,6 +168,20 @@
         "chatSessionId": "sess_3e0e852a-7255-4c1f-8d9f-f91699f3c033",
         "timestamp": 1796224699081
       }
+    ],
+    "8.3 Verify the `Stop` event, then read only verified fields": [
+      {
+        "executionId": "f24a95c7-0966-4cdc-bc47-de3f7e2ff377",
+        "chatSessionId": "sess_6296d563-a1ca-4d0a-8189-34a59847a3ae",
+        "timestamp": 1796225499751
+      }
+    ],
+    "9. Checkpoint - Ensure all tests pass": [
+      {
+        "executionId": "f24a95c7-0966-4cdc-bc47-de3f7e2ff377",
+        "chatSessionId": "sess_6296d563-a1ca-4d0a-8189-34a59847a3ae",
+        "timestamp": 1796225917259
+      }
     ]
   }
 }

@@ -1,0 +1,9 @@
+{
+  "capturedAt": "2026-12-02T15:30:49.161Z",
+  "kiroVersion": "kiro-cli 3.8.1",
+  "event": {
+    "session_id": "[env-redacted]",
+    "hook_event_name": "Stop",
+    "cwd": "[env-redacted]"
+  }
+}

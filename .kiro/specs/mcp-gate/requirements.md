@@ -8,7 +8,7 @@ The `mcp-gate` feature keeps a dead package out of a project at install time. It
 
 1. The `gate` CLI (`packages/gate`, Node). It receives a shell command line, extracts the packages that an install command names, asks the Core engine about each package, and returns a verdict `allow` or `block` with evidence and a suggested successor.
 2. The Kiro hook `deps-gate` (Pre Tool Use). It calls the `gate` CLI before the agent's shell tool runs an install command. It works without the MCP server.
-3. The Kiro hook `report-on-stop` (Agent Stop). It appends a journal entry to `docs/kiro-journal.md`.
+3. The Kiro hook `report-on-stop` (`Stop` command hook). It appends a journal entry to `docs/kiro-journal.md` for each turn that changed a file or completed a task.
 4. The MCP server `necropolis-mcp` (`packages/mcp`). It is a thin wrapper over the same engine and can be dropped without affecting parts 1 to 3.
 
 This spec reuses the engine from the `core-analysis` spec: `audit()`, scoring, evidence items, successors from `data/successors.json`, fixture mode, caching interfaces and URL validation (core-analysis Requirement 10). It adds no new scoring rules and no new states. If `audit()` does not expose a single-package entry point, the design decides how the gate calls the Core; the gate does not duplicate scoring.
@@ -32,7 +32,11 @@ Verified in the probe (`kiro-cli`, engine v3):
 NOT verified:
 
 - A5: Behaviour of the hook in the Kiro IDE. Task 1 keeps this check open.
-- A6: The `Stop` trigger (event shape and once-per-turn firing) and `agent`-type hooks. Task 8 verifies the `Stop` event shape before Requirement 9 relies on any field. No fallback agent hook is created until A5 is checked and fails.
+- A6 (agent-type hooks, and the `Stop` command hook in the Kiro IDE): not verified. No fallback agent hook is created until A5 is checked and fails.
+
+Verified for the `Stop` command hook on kiro-cli 3.8.1 (v3 engine), by a recorded event (`fixtures/hooks/stop-event.json`, captured 2 December 2026):
+
+- A6: Standard input carries one JSON object with exactly three fields: `session_id`, `hook_event_name` (`"Stop"`) and `cwd`. It carries no prompt, no tool list, no summary and no surface field. In the recorded session (one prompt, one turn) the hook fired once. The hook environment was verified to carry `KIRO_SESSION_ID` and `KIRO_CHAT_LOG_FILE` for `PreToolUse` (A2); their presence for `Stop` is not verified. Consequences for Requirement 9: the prompt is not available and the Journal does not record it; the Report_Hook derives what it records from the working tree (`git status`, checkbox changes in `.kiro/specs/*/tasks.md`) and from the fields above.
 
 ## Glossary
 
@@ -53,7 +57,7 @@ NOT verified:
 - **Report_Hook**: The Kiro hook `report-on-stop`, file `.kiro/hooks/report-on-stop.json`.
 - **Journal**: The file `docs/kiro-journal.md`.
 - **MCP_Server**: The `necropolis-mcp` stdio server in `packages/mcp`, built with `@modelcontextprotocol/sdk`.
-- **Surface**: The Kiro environment that ran the agent turn: `IDE`, `CLI` or `Web`.
+- **Surface**: The Kiro environment that ran the agent turn, as far as the hook can establish it: `kiro-cli` when `KIRO_SESSION_ID` or `KIRO_CHAT_LOG_FILE` is set in the hook environment (only their presence is read, never their values), otherwise `unknown`. `Stop` is verified on kiro-cli 3.8.1 only.
 - **Safe_URL_Helper**: The Core helper `safeRegistryUrl` from core-analysis Requirement 10.
 - **Registry_Text**: Any text that originates from a registry, from OSV.dev or from `data/successors.json`, such as a deprecation message, a yank reason or a package name returned by a registry.
 
@@ -187,19 +191,20 @@ NOT verified:
 
 ### Requirement 9: Report_Hook
 
-**User Story:** As the project owner, I want each agent turn recorded in the Journal, so that the work with Kiro is documented.
+**User Story:** As the project owner, I want each agent turn that changed the project recorded in the Journal, so that the work with Kiro is documented.
 
 #### Acceptance Criteria
 
 1. THE repository SHALL contain `.kiro/hooks/report-on-stop.json` with the name `report-on-stop`, trigger `Stop`, and an action that appends an entry to the Journal.
-2. WHEN the agent ends its turn, THE Report_Hook SHALL append one entry to `docs/kiro-journal.md` that contains the date and time, the Surface (`IDE`, `CLI` or `Web`), the spec and the task worked on, the prompt received, what was done, and what needs follow-up.
-3. WHEN the spec, the task or the Surface cannot be determined, THE Report_Hook SHALL write "unknown" in that field.
+2. WHEN the agent ends its turn and the working tree differs from the last commit (apart from the Journal) or a task checkbox in `.kiro/specs/*/tasks.md` went from `[ ]` to `[x]` since HEAD, THE Report_Hook SHALL append one entry to `docs/kiro-journal.md` that contains the date and time (ISO 8601, injected clock), the Surface, the first 8 characters of the session id, the specs and tasks completed, and the names of the changed files.
+3. WHEN the Surface, the session id or the completed tasks cannot be determined, THE Report_Hook SHALL write "unknown" in that field. The session id is `unknown` unless it consists only of letters, digits, `_` and `-`.
 4. THE Report_Hook SHALL append to the Journal and SHALL NOT modify or delete earlier entries.
 5. IF the Journal does not exist, THEN THE Report_Hook SHALL create `docs/kiro-journal.md` with a title line and then append the entry.
-6. WHEN the agent turn ended with no file change and no task progress, THE Report_Hook SHALL still append an entry that states that nothing was done.
-7. THE Report_Hook SHALL NOT write any secret, token or environment variable value into the Journal.
-8. THE Report_Hook SHALL fire once per agent turn.
-9. THE Report_Hook SHALL read only the `Stop` event fields that task 8 has verified against a recorded event (assumption A6).
+6. WHEN the agent turn ended with no changed file (apart from the Journal) and no completed task, THE Report_Hook SHALL append nothing and SHALL NOT create the Journal. IF git is unavailable, the directory is not a repository, or git exceeds its time limit, THEN THE Report_Hook SHALL likewise append nothing.
+7. THE Report_Hook SHALL NOT write any secret, token, environment variable value or the raw event into the Journal. It reads from the environment only whether `KIRO_SESSION_ID` or `KIRO_CHAT_LOG_FILE` is set.
+8. THE Report_Hook SHALL append at most one entry per `Stop` event, and `Stop` fired once for the one turn of the recorded kiro-cli 3.8.1 session (A6). The prompt is not part of the `Stop` event and is not recorded.
+9. THE Report_Hook SHALL read only the `Stop` fields `session_id` and `cwd`. It SHALL run git without a shell, with a time limit well under the hook timeout (3 seconds per call, 7 seconds in total), SHALL list at most 20 file names of at most 120 characters each (with "+N more" for the rest) and at most 10 tasks with titles of at most 80 characters, SHALL strip control characters from every name and title, and SHALL always exit 0.
+10. THE Report_Hook compares the working tree with the last commit, so changes that stay uncommitted from an earlier turn appear again in the entries of later turns. This limitation is documented in `design.md`.
 
 ### Requirement 10: MCP_Server (droppable)
 

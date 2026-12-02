@@ -1,29 +1,66 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// journal-entry tests. Every file lives in a temporary directory; the repository
-// journal is never touched.
+// journal-entry tests. Every file lives in a temporary directory (a temporary git
+// repository where git state matters); the repository journal is never touched.
 
-import { spawnSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
-import { appendFile, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { appendFile, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import fc from 'fast-check';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { runCli } from './cli.js';
-import { sanitiseEvent } from './journal.js';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { runCli, type Ctx } from './cli.js';
+import {
+  completedTasks,
+  formatEntry,
+  journalEntry,
+  MAX_FILES,
+  MAX_NAME,
+  parsePorcelainZ,
+  sanitiseEvent,
+} from './journal.js';
 
 const GATE = fileURLToPath(new URL('../bin/gate.js', import.meta.url));
+const FIXTURE_EVENT = fileURLToPath(new URL('../../../fixtures/hooks/stop-event.json', import.meta.url));
 const NOW = Date.UTC(2026, 11, 2, 14, 3, 11);
 const clock = { now: () => NOW };
+const KIRO_ENV = { KIRO_SESSION_ID: 'present' };
 
 let dir: string;
+let savedCeiling: string | undefined;
+beforeAll(() => {
+  // Keep git from discovering a repository above the temporary directories.
+  savedCeiling = process.env.GIT_CEILING_DIRECTORIES;
+  process.env.GIT_CEILING_DIRECTORIES = tmpdir();
+});
+afterAll(() => {
+  if (savedCeiling === undefined) delete process.env.GIT_CEILING_DIRECTORIES;
+  else process.env.GIT_CEILING_DIRECTORIES = savedCeiling;
+});
 beforeEach(async () => {
   dir = await mkdtemp(join(tmpdir(), 'necropolis-journal-'));
 });
 afterEach(async () => {
   await rm(dir, { recursive: true, force: true });
 });
+
+function git(...args: string[]): string {
+  return execFileSync('git', args, { cwd: dir, encoding: 'utf8' });
+}
+
+/** A temporary repository with one commit holding `base.txt` and a spec task list. */
+async function initRepo(tasks = '- [ ] 1. First\n  - [ ] 1.1 Sub task\n- [ ] 2. Second\n'): Promise<void> {
+  git('init', '-q');
+  git('config', 'user.name', 'Test');
+  git('config', 'user.email', 'test@example.invalid');
+  git('config', 'commit.gpgsign', 'false');
+  await writeFile(join(dir, 'base.txt'), 'base\n');
+  await mkdir(join(dir, '.kiro', 'specs', 'demo'), { recursive: true });
+  await writeFile(join(dir, '.kiro', 'specs', 'demo', 'tasks.md'), tasks);
+  git('add', '-A');
+  git('commit', '-q', '-m', 'init');
+}
 
 async function run(
   stdin: string,
@@ -43,79 +80,268 @@ async function run(
   return { code, err };
 }
 
+const stopEvent = (extra: Record<string, unknown> = {}): string =>
+  JSON.stringify({ session_id: 'a1b2c3d4-e5f6-7890-abcd-ef0123456789', hook_event_name: 'Stop', cwd: dir, ...extra });
+
 const journalFile = (): string => join(dir, 'docs', 'kiro-journal.md');
+const readJournal = (): Promise<string> => readFile(journalFile(), 'utf8');
 
-describe('journal-entry', () => {
-  it('creates the journal with a title line and one entry when missing', async () => {
-    const r = await run('{}');
+describe('journal-entry with a git working tree', () => {
+  it('appends nothing and creates no file for an idle turn', async () => {
+    await initRepo();
+    const r = await run(stopEvent(), [], KIRO_ENV);
     expect(r.code).toBe(0);
-    const text = await readFile(journalFile(), 'utf8');
-    expect(text.startsWith('# Kiro Journal\n\n## 2026-12-02T14:03:11.000Z — unknown\n')).toBe(true);
+    expect(existsSync(journalFile())).toBe(false);
+    expect(existsSync(join(dir, 'docs'))).toBe(false);
   });
 
-  it('appends and leaves earlier bytes unchanged', async () => {
-    await run('{}');
-    const before = await readFile(journalFile(), 'utf8');
-    await appendFile(journalFile(), 'hand-written line\n');
-    const mid = await readFile(journalFile(), 'utf8');
-    await run('{}');
-    const after = await readFile(journalFile(), 'utf8');
-    expect(after.startsWith(mid)).toBe(true);
-    expect(mid.startsWith(before)).toBe(true);
-    expect(after.length).toBeGreaterThan(mid.length);
-  });
-
-  it('keeps an existing file without adding a second title', async () => {
-    await run('{}');
-    await run('{}');
-    const text = await readFile(journalFile(), 'utf8');
-    expect(text.match(/# Kiro Journal/g)).toHaveLength(1);
-    expect(text.match(/^## /gm)).toHaveLength(2);
-  });
-
-  it('writes unknown for every field whatever the event holds', async () => {
-    await fc.assert(
-      fc.asyncProperty(fc.jsonValue(), async (event) => {
-        await rm(join(dir, 'docs'), { recursive: true, force: true });
-        await run(JSON.stringify(event));
-        const text = await readFile(journalFile(), 'utf8');
-        expect(text).toBe(
-          '# Kiro Journal\n\n## 2026-12-02T14:03:11.000Z — unknown\n\n' +
-            '- **Spec / task:** unknown\n- **Prompt:** unknown\n- **Did:** unknown\n- **Follow-up:** unknown\n\n',
-        );
-      }),
-      { numRuns: 20 },
+  it('lists changed files, session prefix and surface, and creates the title line', async () => {
+    await initRepo();
+    await writeFile(join(dir, 'base.txt'), 'changed\n');
+    await writeFile(join(dir, 'new.txt'), 'new\n');
+    const r = await run(stopEvent(), [], KIRO_ENV);
+    expect(r.code).toBe(0);
+    expect(await readJournal()).toBe(
+      '# Kiro Journal\n\n## 2026-12-02T14:03:11.000Z — kiro-cli\n\n' +
+        '- **Session:** a1b2c3d4\n' +
+        '- **Spec / task completed:** unknown\n' +
+        '- **Files changed since last commit:** `base.txt`, `new.txt`\n\n',
     );
   });
 
-  it('never writes an environment value', async () => {
+  it('writes surface unknown without a Kiro environment marker', async () => {
+    await initRepo();
+    await writeFile(join(dir, 'new.txt'), 'x');
+    await run(stopEvent(), [], {});
+    expect(await readJournal()).toContain('— unknown\n');
+  });
+
+  it('detects a task checked since HEAD and ignores an unchecked one', async () => {
+    await initRepo('- [x] 1. First\n  - [ ] 1.1 Sub task\n- [ ] 2. Second\n');
+    const tasksFile = join(dir, '.kiro', 'specs', 'demo', 'tasks.md');
+    await writeFile(tasksFile, '- [ ] 1. First\n  - [x] 1.1 Sub task\n- [x] 2. Second\n');
+    await run(stopEvent(), [], KIRO_ENV);
+    const text = await readJournal();
+    expect(text).toContain('**Spec / task completed:** demo / 1.1 Sub task; demo / 2 Second');
+    expect(text).not.toContain('demo / 1 First');
+    expect(text).toContain('`.kiro/specs/demo/tasks.md`');
+  });
+
+  it('reports checked tasks of an untracked new tasks.md', async () => {
+    await initRepo();
+    await mkdir(join(dir, '.kiro', 'specs', 'fresh'), { recursive: true });
+    await writeFile(join(dir, '.kiro', 'specs', 'fresh', 'tasks.md'), '- [x] 1. Done\n- [ ] 2. Open\n');
+    await run(stopEvent(), [], KIRO_ENV);
+    expect(await readJournal()).toContain('fresh / 1 Done');
+  });
+
+  it('excludes the journal file itself, so it does not trigger itself', async () => {
+    await initRepo();
+    await run(stopEvent(), [], KIRO_ENV);
+    await mkdir(join(dir, 'docs'), { recursive: true });
+    await writeFile(journalFile(), '# Kiro Journal\n\n');
+    await run(stopEvent(), [], KIRO_ENV);
+    expect(await readJournal()).toBe('# Kiro Journal\n\n');
+    await writeFile(join(dir, 'other.txt'), 'x');
+    await run(stopEvent(), [], KIRO_ENV);
+    const text = await readJournal();
+    expect(text).toContain('`other.txt`');
+    expect(text).not.toContain('kiro-journal.md');
+  });
+
+  it('caps the number of files and the length of a name', async () => {
+    await initRepo();
+    for (let i = 0; i < MAX_FILES + 5; i++) await writeFile(join(dir, `f${String(i).padStart(2, '0')}.txt`), 'x');
+    await writeFile(join(dir, `${'n'.repeat(200)}.txt`), 'x');
+    await run(stopEvent(), [], KIRO_ENV);
+    const line = (await readJournal()).split('\n').find((l) => l.includes('Files changed')) as string;
+    expect(line).toContain('(+6 more)');
+    expect(line.match(/`/g)?.length).toBe(MAX_FILES * 2);
+    expect(line).not.toContain('n'.repeat(MAX_NAME + 1));
+  });
+
+  it('strips control characters from file names', async () => {
+    await initRepo();
+    await writeFile(join(dir, 'a\u001b[31mred\u0007\u0085.txt'), 'x');
+    await run(stopEvent(), [], KIRO_ENV);
+    const text = await readJournal();
+    expect(text).toContain('`a[31mred.txt`');
+    // eslint-disable-next-line no-control-regex
+    expect(text.replace(/\n/g, '')).not.toMatch(/[\x00-\x1f\x7f-\x9f]/);
+  });
+
+  it('reports the new name of a renamed file', async () => {
+    await initRepo();
+    git('mv', 'base.txt', 'moved.txt');
+    await run(stopEvent(), [], KIRO_ENV);
+    const text = await readJournal();
+    expect(text).toContain('`moved.txt`');
+    expect(text).not.toContain('`base.txt`');
+  });
+
+  it('is append-only: earlier bytes stay unchanged', async () => {
+    await initRepo();
+    await writeFile(join(dir, 'a.txt'), 'x');
+    await run(stopEvent(), [], KIRO_ENV);
+    await appendFile(journalFile(), 'hand-written line\n');
+    const mid = await readJournal();
+    await run(stopEvent(), [], KIRO_ENV);
+    const after = await readJournal();
+    expect(after.startsWith(mid)).toBe(true);
+    expect(after.length).toBeGreaterThan(mid.length);
+    expect(after.match(/# Kiro Journal/g)).toHaveLength(1);
+  });
+
+  it('never writes an environment value or the raw event', async () => {
+    await initRepo();
+    await writeFile(join(dir, 'a.txt'), 'x');
     const secret = 'sk-live-0123456789abcdef';
-    await run(JSON.stringify({ note: secret }), [], { SOME_VAR: secret });
-    expect(await readFile(journalFile(), 'utf8')).not.toContain(secret);
+    await run(stopEvent({ note: secret, prompt: 'SECRET PROMPT TEXT', extra: { deep: 1 } }), [], {
+      ...KIRO_ENV,
+      KIRO_CHAT_LOG_FILE: '/home/someone/.kiro/chat-0123456789.log',
+      SOME_VAR: secret,
+    });
+    const text = await readJournal();
+    for (const bad of [secret, 'SECRET PROMPT TEXT', 'hook_event_name', 'present', '/home/someone', dir]) {
+      expect(text).not.toContain(bad);
+    }
   });
 
-  it('appends an entry and exits 0 on malformed stdin', async () => {
-    const r = await run('{not json');
+  it('uses the recorded fixture event: session id that is not plain falls back to unknown', async () => {
+    await initRepo();
+    await writeFile(join(dir, 'a.txt'), 'x');
+    const fixture = JSON.parse(await readFile(FIXTURE_EVENT, 'utf8')) as { kiroVersion: string; event: unknown };
+    expect(fixture.kiroVersion).toBe('kiro-cli 3.8.1');
+    expect(Object.keys(fixture.event as object).sort()).toEqual(['cwd', 'hook_event_name', 'session_id']);
+    // The fixture's cwd is redacted and does not exist, so the working directory falls back to ctx.cwd.
+    const r = await run(JSON.stringify(fixture.event), [], KIRO_ENV);
     expect(r.code).toBe(0);
-    expect(await readFile(journalFile(), 'utf8')).toContain('— unknown');
+    const text = await readJournal();
+    expect(text).toContain('- **Session:** unknown');
+    expect(text).toContain('`a.txt`');
   });
 
-  it('exits 0 when the journal cannot be written', async () => {
-    await writeFile(join(dir, 'docs'), 'a file where the directory should be');
-    const r = await run('{}');
+  it('falls back when fields are missing or malformed', async () => {
+    await initRepo();
+    await writeFile(join(dir, 'a.txt'), 'x');
+    await run('{}', [], KIRO_ENV);
+    await run('[1,2]', [], KIRO_ENV);
+    await run(JSON.stringify({ session_id: 42, cwd: 7 }), [], KIRO_ENV);
+    const text = await readJournal();
+    expect(text.match(/- \*\*Session:\*\* unknown/g)).toHaveLength(3);
+  });
+
+  it('exits 0 on malformed stdin and still uses the git facts', async () => {
+    await initRepo();
+    await writeFile(join(dir, 'a.txt'), 'x');
+    const r = await run('{not json', [], KIRO_ENV);
     expect(r.code).toBe(0);
-    expect(r.err).toContain('could not append');
+    expect(await readJournal()).toContain('`a.txt`');
   });
 
-  it('exits 0 with no journal directory change when run through the real process in a temp cwd', async () => {
+  it('exits 0 through the real process and writes in the temp repo only', async () => {
+    await initRepo();
+    await writeFile(join(dir, 'a.txt'), 'x');
     const r = spawnSync(process.execPath, [GATE, 'journal-entry'], {
-      input: 'garbage',
+      input: stopEvent(),
       cwd: dir,
       encoding: 'utf-8',
       timeout: 30000,
+      env: { ...process.env, GIT_CEILING_DIRECTORIES: tmpdir() },
     });
     expect(r.status).toBe(0);
-    expect(await readFile(journalFile(), 'utf8')).toContain('# Kiro Journal');
+    expect(await readJournal()).toContain('`a.txt`');
+  });
+});
+
+describe('journal-entry without usable git', () => {
+  it('appends nothing and exits 0 outside a repository', async () => {
+    const r = await run(stopEvent());
+    expect(r.code).toBe(0);
+    expect(existsSync(journalFile())).toBe(false);
+  });
+
+  it('appends nothing and exits 0 when git fails, using an injected runner', async () => {
+    const ctx: Ctx = {
+      args: [],
+      json: false,
+      deps: async () => {
+        throw new Error('unused');
+      },
+      readStdin: async () => stopEvent(),
+      out: () => undefined,
+      err: () => undefined,
+      env: KIRO_ENV,
+      clock,
+      cwd: dir,
+    };
+    const code = await journalEntry(ctx, journalFile(), async () => {
+      throw new Error('git: command not found');
+    });
+    expect(code).toBe(0);
+    expect(existsSync(journalFile())).toBe(false);
+  });
+
+  it('uses an injected runner for the facts', async () => {
+    const ctx: Ctx = {
+      args: [],
+      json: false,
+      deps: async () => {
+        throw new Error('unused');
+      },
+      readStdin: async () => stopEvent(),
+      out: () => undefined,
+      err: () => undefined,
+      env: KIRO_ENV,
+      clock,
+      cwd: dir,
+    };
+    const seen: string[][] = [];
+    const code = await journalEntry(ctx, journalFile(), async (args) => {
+      seen.push(args);
+      return args[0] === 'rev-parse' ? `${dir}\n` : 'M  stub.txt\0';
+    });
+    expect(code).toBe(0);
+    expect(seen.map((a) => a[0])).toEqual(['rev-parse', 'status']);
+    expect(await readJournal()).toContain('`stub.txt`');
+  });
+
+  it('exits 0 when the journal cannot be written', async () => {
+    await initRepo();
+    await writeFile(join(dir, 'a.txt'), 'x');
+    await writeFile(join(dir, 'docs'), 'a file where the directory should be');
+    const r = await run(stopEvent(), [], KIRO_ENV);
+    expect(r.code).toBe(0);
+    expect(r.err).toContain('no entry appended');
+  });
+});
+
+describe('pure helpers', () => {
+  it('parses porcelain -z records including renames and names with spaces', () => {
+    expect(parsePorcelainZ(' M a b.txt\0R  new.txt\0old.txt\0?? c.txt\0')).toEqual(['a b.txt', 'new.txt', 'c.txt']);
+    expect(parsePorcelainZ('')).toEqual([]);
+  });
+
+  it('completedTasks compares checkboxes and treats a missing HEAD as all unchecked', () => {
+    expect(completedTasks('- [ ] 1. A\n- [x] 2. B\n', '- [x] 1. A\n- [ ] 2. B\n')).toEqual([{ id: '1', title: 'A' }]);
+    expect(completedTasks(null, '- [x] 1.2 Sub\n')).toEqual([{ id: '1.2', title: 'Sub' }]);
+  });
+
+  it('formatEntry returns null for an idle turn', () => {
+    expect(formatEntry(clock, { files: [], tasks: [] }, 'abc', KIRO_ENV)).toBeNull();
+  });
+
+  it('formatEntry never emits a control character or more than the caps for arbitrary names', () => {
+    fc.assert(
+      fc.property(fc.array(fc.string(), { minLength: 1, maxLength: 40 }), (files) => {
+        const entry = formatEntry(clock, { files, tasks: [] }, 'abc', {}) as string;
+        // eslint-disable-next-line no-control-regex
+        expect(entry.replace(/\n/g, '')).not.toMatch(/[\x00-\x1f\x7f-\x9f]/);
+        const line = entry.split('\n').find((l) => l.includes('Files changed')) as string;
+        expect(line.match(/`/g)?.length ?? 0).toBeLessThanOrEqual(MAX_FILES * 2);
+      }),
+      { numRuns: 100 },
+    );
   });
 });
 
@@ -191,11 +417,10 @@ describe('--record-event and NECROPOLIS_RECORD_STOP_EVENT', () => {
     });
   });
 
-  it('ignores the flag without a path, with a stderr Note, and still exits 0 and journals', async () => {
+  it('ignores the flag without a path, with a stderr Note, and still exits 0', async () => {
     const r = await run('{}', ['--record-event']);
     expect(r.code).toBe(0);
     expect(r.err).toContain('--record-event needs a path');
-    expect(existsSync(journalFile())).toBe(true);
   });
 
   it('honours the environment variable only when non-empty', async () => {

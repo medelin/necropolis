@@ -2,7 +2,7 @@
 
 ## Overview
 
-The hook contract was verified by an external probe on 2 December 2026 (task 1, already complete; see the Introduction of `requirements.md` and "Hook Files" in `design.md`). Build the install-time gate in this order: the command-line parser, the Core `checkPackage` export with the missing `undici` fixtures, the gate verdict on fixtures, hook wiring, live mode with the file cache, the `report-on-stop` hook, and last the droppable MCP server. Two points stay unverified: the Kiro IDE (A5) and the `Stop` trigger (A6). Task 6.3 documents A5 as unverified, and task 8.3 verifies the `Stop` event shape before any field is read. Nothing before task 10 imports from or depends on `packages/mcp`. All `.ts` files follow the design's type-stripping rules: no `enum`, no `namespace`, no parameter properties, and relative imports use the `.js` extension. Every new source file starts with `// SPDX-License-Identifier: AGPL-3.0-only`. Each top-level task ends with `npm test` passing from the repository root.
+The hook contract was verified by an external probe on 2 December 2026 (task 1, already complete; see the Introduction of `requirements.md` and "Hook Files" in `design.md`). Build the install-time gate in this order: the command-line parser, the Core `checkPackage` export with the missing `undici` fixtures, the gate verdict on fixtures, hook wiring, live mode with the file cache, the `report-on-stop` hook, and last the droppable MCP server. The `Stop` command hook was verified on kiro-cli 3.8.1 (A6, recorded event in `fixtures/hooks/stop-event.json`); it carries only `session_id`, `hook_event_name` and `cwd`. Still unverified: the Kiro IDE (A5, and `Stop` there) and `agent`-type hooks. Task 6.3 documents A5 as unverified. Nothing before task 10 imports from or depends on `packages/mcp`. All `.ts` files follow the design's type-stripping rules: no `enum`, no `namespace`, no parameter properties, and relative imports use the `.js` extension. Every new source file starts with `// SPDX-License-Identifier: AGPL-3.0-only`. Each top-level task ends with `npm test` passing from the repository root.
 
 ## Tasks
 
@@ -14,7 +14,7 @@ The hook contract was verified by an external probe on 2 December 2026 (task 1, 
   - VERIFIED: hooks load only in the v3 engine; scripted sessions need `--v3` and `--trust-workspace`, and `--trust-all-tools` does not bypass the hook
   - VERIFIED: the agent may call an absolute path (`/usr/bin/npm install request`) and may chain commands (`cd app && npm install request`)
   - VERIFIED: the wording of stderr steers the agent; a message that names exactly one successor and ends with "Install <successor> instead." led the agent to install it
-  - NOT verified: behaviour in the Kiro IDE (A5), and the `Stop` trigger and `agent`-type hooks (A6). No fallback agent hook is created now.
+  - NOT verified: behaviour in the Kiro IDE (A5), and `agent`-type hooks. The `Stop` command hook was later verified on kiro-cli 3.8.1 (A6, task 8.3). No fallback agent hook is created now.
   - _Requirements: 8.1, 8.2, 8.3, 8.4, 8.11, 8.12_
 
 - [x] 2. Command-line parser and gate package scaffold
@@ -182,7 +182,7 @@ The hook contract was verified by an external probe on 2 December 2026 (task 1, 
     - _Requirements: 6.1, 6.2, 6.3, 6.4, 6.5, 7.2, 7.4, 7.5_
 
 - [ ] 8. `report-on-stop` hook
-  - [x] 8.1 Implement `packages/gate/src/journal.ts` and the `journal-entry` subcommand in `cli.ts`
+  - [x] 8.1 Implement `packages/gate/src/journal.ts` and the `journal-entry` subcommand in `cli.ts`  (first version; superseded by 8.3, which derives the entry from git)
     - The `Stop` event shape is NOT verified (A6), so this sub-task reads no field of the event. It still reads stdin, writes one entry in the design's "Journal Entry Format" with the ISO timestamp from the injected clock and `"unknown"` for the surface, spec/task, prompt, what was done and follow-up (Requirement 9.3), and always exits 0.
     - Create `docs/kiro-journal.md` with the title `# Kiro Journal` if missing; append only (`appendFile`); never write the raw event or any environment value. The journal path is a parameter so tests use a temporary directory.
     - Add an opt-in `--record-event <path>` flag that copies stdin to the given file, for the manual capture in 8.3. It is never used by the hook file.
@@ -190,19 +190,20 @@ The hook contract was verified by an external probe on 2 December 2026 (task 1, 
     - _Requirements: 9.2, 9.3, 9.4, 9.5, 9.7, 9.9_
 
   - [x] 8.2 Create `.kiro/hooks/report-on-stop.json`
-    - Name `report-on-stop`, trigger `Stop`, action type `command` with `node packages/gate/bin/gate.js journal-entry`, timeout 10, exactly one hook entry. Same file format as the verified `deps-gate.json`; the `Stop` trigger itself is unverified until 8.3.
+    - Name `report-on-stop`, trigger `Stop`, action type `command` with `node packages/gate/bin/gate.js journal-entry`, timeout 10, exactly one hook entry. Same file format as the verified `deps-gate.json`; the `Stop` trigger was verified in 8.3.
     - Add a test that parses the file and asserts name, trigger, action type, command and the single-entry shape
     - Do not edit `.gitignore`. Create no fallback agent hook.
     - _Requirements: 9.1, 9.8_
 
-  - [ ] 8.3 Verify the `Stop` event, then read only verified fields
-    - Manual step, run by a person: in a Kiro session with the hook from 8.2, run `journal-entry --record-event` once (temporary local change to the hook command, reverted afterwards) to capture a real `Stop` event. Store it as `fixtures/hooks/stop-event.json` with the capture date and Kiro version in a `capturedAt` envelope, in the style of the other fixtures. Check also whether `Stop` fires once per turn (Requirement 9.8).
-    - Update `journal.ts` to read only the fields present in that recorded event (surface, spec/task, prompt, summary), each stripped of control characters and capped in length; any field absent from a given event stays `unknown`
-    - Tests in `journal.test.ts` using `fixtures/hooks/stop-event.json`: the verified fields appear in the entry, a copy of the event with each field removed falls back to `unknown`, hostile text in a field is stripped and capped, the raw event is never written
-    - If no real event can be captured, stop and report it. Do not invent an event shape, and leave `journal.ts` as written in 8.1.
-    - _Requirements: 9.2, 9.3, 9.6, 9.7, 9.8, 9.9_
+  - [x] 8.3 Verify the `Stop` event, then derive the entry from verified facts only
+    - Done: a real `Stop` event was captured on kiro-cli 3.8.1 (one prompt, one turn, hook fired once) into `fixtures/hooks/stop-event.json`. It carries only `session_id`, `hook_event_name` and `cwd`: no prompt, tool list or surface field (A6 verified for the `Stop` command hook; Kiro IDE and `agent` hooks still unverified).
+    - `journal.ts` reads only `session_id` (first 8 characters when it is plain, else `unknown`) and `cwd`. It derives the rest itself: ISO timestamp (injected clock), surface `kiro-cli` when `KIRO_SESSION_ID` or `KIRO_CHAT_LOG_FILE` is set (presence only, never the value) else `unknown`, changed files from `git status --porcelain=v1 -z` (no shell, 3 s timeout per call, at most 20 names of 120 characters, control characters stripped, Journal excluded), and tasks whose checkbox went `[ ]`→`[x]` versus `HEAD` in `.kiro/specs/*/tasks.md`. The prompt is not available and is omitted.
+    - A turn with no changed file and no completed task appends nothing and creates no file; git failure appends nothing; the exit code is always 0. Known limitation: the tree is compared with the last commit, so earlier uncommitted changes reappear in later entries.
+    - Git access is injectable (`GitRunner`). Tests in `journal.test.ts` use a temporary git repository (no network) and `fixtures/hooks/stop-event.json`.
+    - One-time cleanup: `docs/kiro-journal.md` reset to its title line.
+    - _Requirements: 9.2, 9.3, 9.6, 9.7, 9.8, 9.9, 9.10_
 
-- [ ] 9. Checkpoint - Ensure all tests pass
+- [x] 9. Checkpoint - Ensure all tests pass
   - Ensure all tests pass, ask the user if questions arise.
 
 - [ ] 10. MCP server (droppable; delete this task and `packages/mcp` without affecting tasks 1–8)
@@ -226,8 +227,8 @@ The hook contract was verified by an external probe on 2 December 2026 (task 1, 
 ## Notes
 
 - Tasks marked with `*` are optional and can be skipped for a faster MVP. Task 10 is optional as a whole because the MCP server is droppable; its sub-tasks carry the `*`.
-- Task 1 was completed by an external probe on 2 December 2026; its verified facts are in `requirements.md` and `design.md`. Unverified and tracked: the Kiro IDE (A5, documented in task 6.3) and the `Stop` event (A6, verified inside task 8.3). Task 8.3 and the IDE checklist need a live Kiro session run by a person.
-- Tests never issue live network requests. Task 3.2 is the only step that needs the network, and only to capture the `undici` fixtures. Task 8.3 needs a live Kiro session to capture one `Stop` event.
+- Task 1 was completed by an external probe on 2 December 2026; its verified facts are in `requirements.md` and `design.md`. Unverified and tracked: the Kiro IDE (A5, documented in task 6.3, also for `Stop`) and `agent`-type hooks. The `Stop` command hook is verified on kiro-cli 3.8.1 (A6, task 8.3). The IDE checklist needs a live Kiro session run by a person.
+- Tests never issue live network requests. Task 3.2 is the only step that needs the network, and only to capture the `undici` fixtures. The one `Stop` event was captured once, on kiro-cli 3.8.1, into `fixtures/hooks/stop-event.json`.
 - Do not edit `LICENSE` or `docs/provenance.md`. Do not add `.kiro` or any subfolder to `.gitignore`.
 - Keep out of scope what Requirement 11.7 lists: no `suggest_successor` tool, no custom agent, no file-save hook, no GitHub API call, no other ecosystem, no lock-file parsing.
 

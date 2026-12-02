@@ -6,7 +6,7 @@
 
 1. **`packages/gate`** — a Node CLI (`gate`) that parses a shell command line as text, validates the package names it finds, asks Core for each package's state, and prints an `allow`/`block` verdict with evidence and a successor.
 2. **`.kiro/hooks/deps-gate.json`** — a Pre Tool Use command hook that runs `gate` before the agent's shell tool executes, and blocks the call on exit code 2.
-3. **`.kiro/hooks/report-on-stop.json`** — an Agent Stop command hook that appends one entry to `docs/kiro-journal.md`.
+3. **`.kiro/hooks/report-on-stop.json`** — a `Stop` command hook that appends an entry to `docs/kiro-journal.md` for each turn that changed a file or completed a task.
 4. **`packages/mcp`** — a thin stdio MCP server (`necropolis-mcp`) exposing `check_package` and `audit_manifest`. It can be deleted without affecting 1–3.
 
 Nothing here adds scoring rules. The Gate and the MCP server call `audit()` and the per-entry registry/scoring functions already exported (or to be exported) from `packages/core`; they never re-implement the alive/adrift/wreck/unknown/contaminated decision.
@@ -400,14 +400,16 @@ interface CacheRecord {
 ### Journal entry fields (in-memory shape before Markdown rendering)
 
 ```ts
-interface JournalEntry {
-  timestamp: string;       // ISO 8601, from the injected Clock
-  surface: 'IDE' | 'CLI' | 'Web' | 'unknown';
-  specTask: string;        // "<spec> / <task>" or "unknown"
-  prompt: string;          // bounded/escaped free text, or "unknown"
-  did: string;             // bounded/escaped free text, never empty
-  followUp: string;        // bounded/escaped free text, or "none"
+// What `journal.ts` derives itself from git and the verified Stop fields (A6).
+interface TurnFacts {
+  files: string[];                                      // names from `git status`, journal excluded
+  tasks: { spec: string; id: string; title: string }[]; // checkbox [ ] -> [x] versus HEAD
 }
+// Rendered by formatEntry(clock, facts, sessionId, env): string | null
+//   timestamp: ISO 8601 from the injected Clock
+//   surface:   'kiro-cli' | 'unknown'   (presence of KIRO_SESSION_ID / KIRO_CHAT_LOG_FILE)
+//   session:   first 8 characters of session_id, or 'unknown'
+//   null when files and tasks are both empty (no entry)
 ```
 
 ## Verdict Rules and Exit Codes
@@ -578,7 +580,7 @@ An external probe on 2 December 2026 (kiro-cli 3.8.1, v3 engine, Linux) answered
 | A3 | Verified (CLI) | The matcher `shell` matches the shell tool `execute_bash`. |
 | A4 | Verified (CLI) | Only exit code 2 blocks the tool call. Exit code 1 does not block: the command still runs and the agent sees no hook message. This contradicts the Kiro documentation for kiro-cli 3.8.1. Exit 0 allows. On exit 2 the agent receives the hook's stderr verbatim, wrapped by Kiro in the lines `Tool "execute_bash" was intercepted by PreToolUse hooks before execution.` and `The tool was NOT executed.` |
 | A5 | **Not verified** | Behaviour in the Kiro IDE. The manual checklist in task 6.3 checks it. |
-| A6 | **Not verified** | The `Stop` trigger (event shape, once-per-turn firing) and `agent`-type hooks. Task 8 verifies the `Stop` event against a recorded event before `report-on-stop` reads any field. |
+| A6 | **Verified** (`Stop` command hook, kiro-cli 3.8.1); Kiro IDE and `agent`-type hooks **not verified** | Recorded event `fixtures/hooks/stop-event.json` (2 December 2026, one prompt, one turn, hook fired once): stdin carries only `session_id`, `hook_event_name` (`"Stop"`) and `cwd`. No prompt, tool list, summary or surface field. `KIRO_SESSION_ID` and `KIRO_CHAT_LOG_FILE` were seen in the `PreToolUse` hook environment (A2); their presence for `Stop` is not verified. |
 | A7 | Verified | Hooks load only in the v3 engine. Scripted sessions need `--v3` and `--trust-workspace`; on the v2 engine the hook is silently skipped and the install runs. `--trust-all-tools` does not bypass the hook. |
 | A8 | Verified | The agent may call an absolute path (`/path/to/bin/npm install undici`) and may chain commands (`a && b`). The parser reads the whole string and anchors nothing at its start. |
 | A9 | Verified | The wording of stderr steers the agent's next step. A message that names exactly one successor and ends with "Install <successor> instead." led the agent to install that successor; a message that mentioned an alternative such as built-in `fetch` led it to install nothing. |
@@ -643,7 +645,7 @@ The command line arrives only on stdin and is treated as text. It is never place
 }
 ```
 
-- The file format is the one verified in A1, but the `Stop` trigger itself was not probed (A6). Task 8 records a real `Stop` event, confirms its fields and that it fires once per turn, and only then does `journal-entry` read any field (Req 9.9). Until then every field it cannot fill is written as `unknown`.
+- The file format is the one verified in A1, and the `Stop` command hook was verified on kiro-cli 3.8.1 with a recorded event (A6): stdin carries `session_id`, `hook_event_name` and `cwd` only, and it fired once for the one recorded turn. The Kiro IDE and `agent`-type hooks are not verified.
 - `journal-entry` is a subcommand of the same `gate` CLI, so there is one bin. It exits 0 in all cases: this hook has nothing to block, and an exit code other than 2 must not be read as a decision.
 
 ### Fallback_Hook (not created now)
@@ -653,7 +655,7 @@ No `deps-gate-agent.json` file exists in this design's deliverables. Requirement
 
 ## Journal Entry Format
 
-`docs/kiro-journal.md`, append-only (Req 9.4). If the file does not exist, `node packages/gate/bin/gate.js journal-entry` creates it with a title line first (Req 9.5):
+`docs/kiro-journal.md`, append-only (Req 9.4). If the file does not exist and an entry is due, `node packages/gate/bin/gate.js journal-entry` creates it with a title line first (Req 9.5):
 
 ```markdown
 # Kiro Journal
@@ -663,22 +665,26 @@ No `deps-gate-agent.json` file exists in this design's deliverables. Requirement
 Then every entry, oldest first, is appended as:
 
 ```markdown
-## 2025-06-02T14:03:11Z — IDE
+## 2026-12-02T14:03:11.000Z — kiro-cli
 
-- **Spec / task:** mcp-gate / 8. Deps_Gate_Hook
-- **Prompt:** "wire the deps-gate hook to the gate CLI"
-- **Did:** Implemented `gate hook-check` and added `.kiro/hooks/deps-gate.json`.
-- **Follow-up:** Check the hook in the Kiro IDE (A5).
+- **Session:** a1b2c3d4
+- **Spec / task completed:** mcp-gate / 8.3 Verify the `Stop` event, then read only verified fields
+- **Files changed since last commit:** `packages/gate/src/journal.ts`, `docs/architecture.md`
 ```
 
-- **Date/time:** `new Date().toISOString()` via the injected clock (Req 9.2's "date and time").
-- **Source of fields (A6, unverified):** the shape of the `Stop` event is not verified. `journal-entry` reads only the fields that task 8 has confirmed against a recorded `Stop` event (Req 9.9). Until then it relies on no event field at all and writes `unknown` for every field it cannot fill. The entries below describe what task 8 may confirm; none of it is assumed.
-- **Surface:** taken from an event field or environment value that task 8 has verified identifies the surface; otherwise `"unknown"` (Req 9.3). The design adds no detection heuristic.
-- **Spec / task:** read from a verified event field when one identifies the active spec and task; otherwise `"unknown"` (Req 9.3).
-- **Prompt:** the literal user prompt text for the turn if a verified `Stop` field carries it (bounded with the same `plainText`/length-cap treatment as the block message, since this is free text written to a file); otherwise `"unknown"`.
-- **Did / Follow-up:** derived from a verified `Stop` field that carries a summary of the turn, when task 8 finds one (the documented `SubagentStop` shape is not evidence for `Stop`); when the turn produced no file change and no detectable task progress, the entry still states `"Did: Nothing — no file change or task progress detected this turn."` (Req 9.6) rather than being omitted.
-- **Secrets:** `node packages/gate/bin/gate.js journal-entry` never writes the raw stdin JSON verbatim; it only writes the specific verified fields above, each passed through the same control-character-stripping used elsewhere, and it does not read or echo `process.env` (Req 9.7).
-- **Append-only:** implemented as `fs.appendFile`, never a read-modify-write of the whole file, so earlier entries cannot be altered by this code path (Req 9.4). The hook file has exactly one `hooks[]` entry for this trigger. Whether Kiro fires `Stop` exactly once per agent turn (Req 9.8) is part of the A6 check in task 8.
+The `Stop` event holds no prompt, summary or follow-up (A6), so the entry has no Prompt, Did or Follow-up line. The prompt is omitted, not written as "unknown", because it can never be known. The entry states only what the hook can observe.
+
+- **Date/time:** `new Date().toISOString()` via the injected clock.
+- **Surface:** `kiro-cli` when `KIRO_SESSION_ID` or `KIRO_CHAT_LOG_FILE` is set in the hook environment, otherwise `unknown`. Only presence is read, never the value. Presence for `Stop` is not verified, and the Kiro IDE may set the same variables, so the value is a best effort and the `Stop` event itself is verified on kiro-cli only.
+- **Session:** the first 8 characters of `session_id` when it matches `^[A-Za-z0-9_-]{1,128}$`, otherwise `unknown`.
+- **Working directory:** the event's `cwd` when it is an existing directory, otherwise the process working directory. The journal path stays `docs/kiro-journal.md` relative to the process working directory (the workspace root for a hook, A1).
+- **Files changed:** `git status --porcelain=v1 -z --untracked-files=all`, run with `execFile` (no shell) and a 3-second timeout per call (7 seconds in total, under the 10-second hook timeout). Names only. Renames list the new name. The Journal itself is excluded, so the hook does not trigger itself. At most 20 names of at most 120 characters, then "(+N more)". Control characters are stripped.
+- **Spec / task completed:** for each changed `.kiro/specs/<spec>/tasks.md`, the task lines whose checkbox is `[x]` now and was not `[x]` in `HEAD` (read with `git show HEAD:<path>`; a file without a HEAD version counts every `[x]` task as new). A task that was un-checked reports nothing. At most 10 tasks, titles capped at 80 characters, control characters stripped. `unknown` when no task completed but a file changed.
+- **Idle turns:** when no file (apart from the Journal) changed and no task completed, no entry is appended and the Journal is not created. When git is missing, the directory is not a repository, or a call times out, nothing is established and nothing is appended. The command still exits 0.
+- **Known limitation:** the working tree is compared with the last commit, not with the state at the start of the turn. Changes that stay uncommitted from earlier turns therefore appear again in the entries of later turns, and a turn that only edits an already-modified file is indistinguishable from one that did nothing new. The entry says "since last commit" for this reason.
+- **Secrets:** `journal-entry` never writes the raw stdin JSON or any environment value. It writes only the derived fields above. Git's own output is limited to file names and task titles, both sanitised.
+- **Append-only:** implemented as `fs.appendFile`; the file is read only to decide whether a blank line must precede the entry. Earlier entries cannot be altered by this code path (Req 9.4).
+- **Once per turn (Req 9.8):** `Stop` fired once for the one turn of the recorded session; the hook appends at most one entry per event.
 
 ## MCP Server
 
@@ -850,7 +856,7 @@ No secrets, tokens, or credentials — the server needs none, since PyPI, npm an
 - "Fail-open never suppresses a block from another package" and "verdict does not depend on list order" were drafted separately but are both instances of "the verdict is a pure, order-independent fold over per-package booleans" — combined into **Property 6** rather than kept as Property 6 and a Property 10.
 - Requirements 2.1/2.2 (the `PypiValidName`/`NpmValidName` grammars themselves) are better covered by acceptance-style unit tests with concrete valid/invalid name examples per ecosystem (edge cases: leading dot, 215-char name, uppercase scope) than by a standalone property, since the grammars are finite, well-known specs rather than a behavior that varies meaningfully with unbounded input shape; Property 5 covers the *behavioral* consequence (invalid names never reach a request), which is the testable property, while the grammar correctness itself is exercised by the unit test table in Testing Strategy.
 - Requirement 5.6 ("dead" only on explicit signal) is an example/lookup-table property (one epitaph-style template per `wreckReason`), already fully covered by `core-analysis`'s own epitaph correctness properties; `mcp-gate` only forwards Core's `wreckReason`/label into its own template table, so this is unit-tested here (one example per row of the state-label table) rather than re-proven as a PBT property.
-- Journal formatting (Requirement 9) and MCP schema conformance are UI/IO-shaped (fixed template, fixed JSON Schema) with no "for all inputs" structure beyond what's already covered by Property 9's escaping property — handled by example-based and schema-validation tests, not additional PBT properties.
+- Journal formatting (Requirement 9) and MCP schema conformance are UI/IO-shaped (fixed template, fixed JSON Schema) with no "for all inputs" structure beyond what's already covered by Property 9's escaping property — handled by example-based tests (plus one small fast-check check that file names never leave a control character or exceed the caps), not additional PBT properties.
 
 ## Error Handling
 
@@ -900,13 +906,13 @@ Tag format, e.g.:
 - `render.test.ts`: one example per state-label row; the "dead" word never appears anywhere in generated output across all example cases (a grep-style assertion over all rendered fixtures).
 - `file-cache.test.ts`: corrupt-file-is-a-miss, unwritable-directory-falls-back-to-no-op, atomic-write-survives-a-simulated-crash-mid-write (write partial `.tmp` file, assert `get` still returns the previous valid entry, not the partial one).
 - `fixture-fetch` reuse: `gate`/`mcp` tests reuse `core-analysis`'s existing fixture files directly (no duplicate fixture set) by injecting `fixtureMode: true` the same way `audit.fixture.test.ts` does.
-- `journal.test.ts`: append-only (write twice, assert earlier entry byte-for-byte unchanged), missing-file creates title line first, unknown-field fallback, no-secret-leak assertion (env var deliberately set in test, asserted absent from written entry).
+- `journal.test.ts`: runs against a temporary git repository (`git init` in the OS temp directory, local user, one commit; no network). Covers: idle turn appends nothing and creates no file, changed files listed, count and length caps, control characters stripped, renames, `[ ]`→`[x]` detection (and un-checked reports nothing), untracked `tasks.md`, the Journal excluded, append-only (earlier bytes unchanged), missing or malformed fields fall back to `unknown`, `fixtures/hooks/stop-event.json` as input, no env value and no raw event in the output, malformed stdin exits 0, git failure (injected runner) appends nothing and exits 0.
 
 ### Hook contract (probe-verified, plus open checks)
 
 The kiro-cli contract (A1–A4, A7–A9) was verified by the probe and is encoded in automated tests of `hook-check` that need no Kiro runtime: the recorded stdin shape (including `tool_input.cwd: null`), exit 0 for non-install commands, exit 2 with the block message on stderr for `npm install request` and `pip install nose`, exit 0 for `npm install undici`, exit 0 on malformed stdin or a missing `tool_input.command`, and never exit 1 from `hook-check`. A scripted end-to-end session, when run by hand, uses `kiro-cli chat --v3 --no-interactive --trust-workspace` (without `--v3` the hook is silently skipped).
 
-Two checks stay manual and open: the manual checklist in task 6.3 checks A5 in the Kiro IDE (hook loading, matcher `shell`, stdin shape, exit 2 blocks, exit 1 does not) and records the result and per-surface differences in the Journal; task 8.3 records a real `Stop` event and verifies its fields (A6) before `report-on-stop` reads any of them. These steps depend on a live Kiro runtime and cannot be Vitest tests.
+Two checks stay manual and open: the manual checklist in task 6.3 checks A5 in the Kiro IDE (hook loading, matcher `shell`, stdin shape, exit 2 blocks, exit 1 does not) and records the result and per-surface differences in the Journal; the `Stop` event was recorded on kiro-cli 3.8.1 (A6) and `fixtures/hooks/stop-event.json` is the recorded input of the tests. `Stop` in the Kiro IDE stays unchecked. The live Kiro steps cannot be Vitest tests.
 
 ### MCP server testing
 
@@ -914,7 +920,7 @@ Two checks stay manual and open: the manual checklist in task 6.3 checks A5 in t
 
 ## Risks and Open Questions
 
-1. **Hook contract: verified on kiro-cli 3.8.1 only.** Assumptions A1–A4 and A7–A9 were verified by an external probe on 2 December 2026 (kiro-cli 3.8.1, v3 engine) and the design relies on them: stdin shape, matcher `shell`, exit 2 as the only blocking code, v3-only hook loading, and stderr wording that steers the agent. Two things stay unverified and must not be relied on: the Kiro IDE (A5: whether the same file, matcher, stdin shape and exit-code behaviour apply) and the `Stop` trigger with `agent`-type hooks (A6). If A5 fails, only `hook-check` input extraction or the exit-code handling would change; parsing, validation, verdict and rendering consume a plain `commandLine: string` and are unaffected. The probe also showed that a hook can fail silently: a session on the v2 engine does not load `.kiro/hooks/*.json`, so the install runs unchecked. Documentation, scripted tests and the demo recording must use `--v3` and `--trust-workspace`.
+1. **Hook contract: verified on kiro-cli 3.8.1 only.** Assumptions A1–A4 and A7–A9 were verified by an external probe on 2 December 2026 (kiro-cli 3.8.1, v3 engine) and the design relies on them: stdin shape, matcher `shell`, exit 2 as the only blocking code, v3-only hook loading, and stderr wording that steers the agent. A6 (the `Stop` command hook and its event) was verified on kiro-cli 3.8.1 as well. Two things stay unverified and must not be relied on: the Kiro IDE (A5, and `Stop` there) and `agent`-type hooks. The `Stop` event holds no prompt, so the Journal omits it, and the entry is derived from git (see "Journal Entry Format" for the limitation that uncommitted changes of earlier turns reappear). If A5 fails, only `hook-check` input extraction or the exit-code handling would change; parsing, validation, verdict and rendering consume a plain `commandLine: string` and are unaffected. The probe also showed that a hook can fail silently: a session on the v2 engine does not load `.kiro/hooks/*.json`, so the install runs unchecked. Documentation, scripted tests and the demo recording must use `--v3` and `--trust-workspace`.
 2. **A hook *timeout* (external kill) cannot be made Fail-Open by the gate process itself.** The probe showed that exit code 1 does not block, so a gate that crashes or fails to start (non-zero exit other than 2) lets the install run, which is the intended Fail_Open. What a hook timeout does to the tool call was not probed and is not assumed. Mitigation: keep the 15-second hook timeout above the 10-second per-request Core timeout plus process start, make non-install commands exit before any network or Core import, and record observed timing in the Journal.
 3. **`checkPackage` is a new `core-analysis` export, not yet implemented.** This design treats it as an addition to `packages/core` that must land (or already exist) before `mcp-gate` tasks can call it; if `core-analysis`'s tasks are already closed, the `mcp-gate` implementation plan must add this file under the same SPDX header and testing conventions as the rest of `core`, which is a cross-spec dependency worth flagging explicitly to whoever sequences the task lists.
 4. **Matcher `shell` is verified for kiro-cli 3.8.1 (A3), not for the IDE.** The probe confirmed that `shell` matches the shell tool `execute_bash`. If the IDE check (A5) shows that `shell` does not match there, the fix is an explicit matcher for the tool name verified in the IDE, plus the Fallback_Hook (Req 8.12) for that surface only. No such change is made before the check fails.

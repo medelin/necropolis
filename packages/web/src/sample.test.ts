@@ -18,7 +18,10 @@ function jsonFiles(dir: string): string[] {
   const out: string[] = [];
   for (const name of readdirSync(dir)) {
     const p = join(dir, name);
-    if (statSync(p).isDirectory()) out.push(...jsonFiles(p));
+    // fixtures/hooks holds recorded Kiro hook events, not registry data for the sample.
+    if (statSync(p).isDirectory()) {
+      if (name !== 'hooks') out.push(...jsonFiles(p));
+    }
     else if (name.endsWith('.json')) out.push(p);
   }
   return out;

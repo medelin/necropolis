@@ -1,15 +1,22 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// `gate journal-entry`: the report-on-stop hook. The shape of the Stop event is NOT
-// verified (A6), so no field of the event is read: every field is "unknown" (Req 9.3).
-// The raw event and the environment are never written to the journal (Req 9.7).
-// The journal is append-only (Req 9.4) and gets a title line when missing (Req 9.5).
-// The command always exits 0.
+// `gate journal-entry`: the report-on-stop hook (assumption A6, verified for the `Stop`
+// command hook on kiro-cli 3.8.1). The verified `Stop` event carries only `session_id`,
+// `hook_event_name` and `cwd`: no prompt, tool list or surface. The entry is therefore
+// derived by the hook itself: an ISO timestamp, a short session id prefix, the surface
+// (from the presence of KIRO_SESSION_ID / KIRO_CHAT_LOG_FILE, never their values), the
+// files changed in the working tree since the last commit (`git status`), and the tasks
+// whose checkbox went `[ ]` -> `[x]` since HEAD. A turn with neither a changed file nor a
+// completed task appends nothing (no entry, no file). The raw event and environment values
+// are never written. The journal is append-only (Req 9.4) and gets a title line when
+// missing (Req 9.5). The command always exits 0.
 //
 // Opt-in `--record-event <path>` (or NECROPOLIS_RECORD_STOP_EVENT=<path>) writes a
-// sanitised "event shape" for the manual capture in task 8.3. The committed hook never uses it.
+// sanitised "event shape". The committed hook never uses it.
 
-import { appendFile, mkdir, writeFile } from 'node:fs/promises';
-import { dirname, resolve } from 'node:path';
+import { execFile } from 'node:child_process';
+import { statSync } from 'node:fs';
+import { appendFile, mkdir, readFile, writeFile } from 'node:fs/promises';
+import { dirname, relative, resolve, sep } from 'node:path';
 import type { Clock } from '@necropolis/core';
 import type { Ctx } from './cli.js';
 
@@ -17,37 +24,178 @@ export const JOURNAL_TITLE = '# Kiro Journal\n\n';
 export const DEFAULT_JOURNAL_PATH = 'docs/kiro-journal.md';
 export const RECORD_ENV_VAR = 'NECROPOLIS_RECORD_STOP_EVENT';
 
+export const MAX_FILES = 20;
+export const MAX_NAME = 120;
+export const MAX_TASKS = 10;
+export const MAX_TITLE = 80;
+export const GIT_CALL_TIMEOUT_MS = 3000;
+export const GIT_TOTAL_BUDGET_MS = 7000;
+const SESSION_PREFIX = 8;
+
 const MAX_STRING = 200;
 const MAX_DEPTH = 20;
 const MIN_ENV_VALUE = 8;
 const SENSITIVE_KEY = /token|secret|key|password|auth|credential/i;
 // eslint-disable-next-line no-control-regex
 const CONTROL = /[\x00-\x1f\x7f-\x9f]/g;
+const SESSION_ID = /^[A-Za-z0-9_-]{1,128}$/;
+const TASKS_PATH = /^\.kiro\/specs\/([^/]+)\/tasks\.md$/;
+const TASK_LINE = /^\s*- \[([ xX~-])\]\s+(\d+(?:\.\d+)*)\.?\s+(.*)$/;
 
-/** One journal entry. Every field is "unknown" until task 8.3 verifies the Stop event. */
-export function formatEntry(clock: Clock): string {
+/** Runs `git <args>` in `cwd` and returns stdout. Rejects on any failure (missing git, not a repo, timeout). */
+export type GitRunner = (args: string[], cwd: string) => Promise<string>;
+
+/** The real runner: execFile without a shell, per-call timeout and a total time budget. */
+export function makeGitRunner(): GitRunner {
+  const deadline = Date.now() + GIT_TOTAL_BUDGET_MS;
+  return (args, cwd) =>
+    new Promise<string>((res, rej) => {
+      const left = deadline - Date.now();
+      if (left <= 0) {
+        rej(new Error('git time budget exhausted'));
+        return;
+      }
+      execFile(
+        'git',
+        ['--no-optional-locks', ...args],
+        { cwd, timeout: Math.min(GIT_CALL_TIMEOUT_MS, left), maxBuffer: 8 * 1024 * 1024, encoding: 'utf8', windowsHide: true },
+        (err, stdout) => (err ? rej(err) : res(stdout)),
+      );
+    });
+}
+
+export function stripControl(text: string): string {
+  return text.replace(CONTROL, '');
+}
+
+function cap(text: string, max: number): string {
+  const clean = stripControl(text);
+  return clean.length > max ? `${clean.slice(0, max)}…` : clean;
+}
+
+export interface TurnFacts {
+  files: string[];
+  tasks: { spec: string; id: string; title: string }[];
+}
+
+/** Parse `git status --porcelain=v1 -z`: `XY path\0`, and `XY new\0old\0` for renames and copies. */
+export function parsePorcelainZ(out: string): string[] {
+  const parts = out.split('\0');
+  const names: string[] = [];
+  for (let i = 0; i < parts.length; i++) {
+    const rec = parts[i] as string;
+    if (rec.length < 4) continue;
+    const x = rec[0];
+    const y = rec[1];
+    names.push(rec.slice(3));
+    if (x === 'R' || x === 'C' || y === 'R' || y === 'C') i++; // skip the original name
+  }
+  return names;
+}
+
+function parseTasks(text: string): Map<string, { checked: boolean; title: string }> {
+  const map = new Map<string, { checked: boolean; title: string }>();
+  for (const line of text.split(/\r?\n/)) {
+    const m = TASK_LINE.exec(line);
+    if (m) map.set(m[2] as string, { checked: m[1] === 'x' || m[1] === 'X', title: m[3] as string });
+  }
+  return map;
+}
+
+/** Tasks checked now that were not checked in `before`. An un-checked task reports nothing. */
+export function completedTasks(before: string | null, after: string): { id: string; title: string }[] {
+  const old = before === null ? new Map() : parseTasks(before);
+  const done: { id: string; title: string }[] = [];
+  for (const [id, t] of parseTasks(after)) {
+    if (t.checked && old.get(id)?.checked !== true) done.push({ id, title: t.title });
+  }
+  return done;
+}
+
+function usableDir(path: unknown): string | null {
+  if (typeof path !== 'string' || path === '' || path.includes('\0')) return null;
+  try {
+    return statSync(path).isDirectory() ? path : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Collect the facts about the turn from git. Rejects when git is unavailable. */
+export async function collectFacts(git: GitRunner, cwd: string, journalPath: string): Promise<TurnFacts> {
+  const root = (await git(['rev-parse', '--show-toplevel'], cwd)).replace(/\r?\n$/, '');
+  const status = await git(['status', '--porcelain=v1', '-z', '--untracked-files=all'], cwd);
+  const journalRel = relative(resolve(root), resolve(journalPath)).split(sep).join('/');
+  const all = parsePorcelainZ(status).filter((n) => n !== journalRel);
+
+  const tasks: TurnFacts['tasks'] = [];
+  for (const name of all) {
+    const m = TASKS_PATH.exec(name);
+    if (!m) continue;
+    let after: string;
+    try {
+      after = await readFile(resolve(root, name), 'utf8');
+    } catch {
+      continue; // deleted file: no progress
+    }
+    let before: string | null = null;
+    try {
+      before = await git(['show', `HEAD:${name}`], root);
+    } catch {
+      before = null; // untracked or no commit yet
+    }
+    for (const t of completedTasks(before, after)) tasks.push({ spec: m[1] as string, ...t });
+  }
+  return { files: all, tasks };
+}
+
+/** Render one entry, or `null` when the turn changed no file and completed no task. */
+export function formatEntry(
+  clock: Clock,
+  facts: TurnFacts,
+  sessionId: unknown,
+  env: Record<string, string | undefined>,
+): string | null {
+  if (facts.files.length === 0 && facts.tasks.length === 0) return null;
   const stamp = new Date(clock.now()).toISOString();
+  const surface = env.KIRO_SESSION_ID || env.KIRO_CHAT_LOG_FILE ? 'kiro-cli' : 'unknown';
+  const session =
+    typeof sessionId === 'string' && SESSION_ID.test(sessionId) ? sessionId.slice(0, SESSION_PREFIX) : 'unknown';
+
+  const shownTasks = facts.tasks.slice(0, MAX_TASKS).map(
+    (t) => `${cap(t.spec, MAX_NAME)} / ${cap(t.id, 20)} ${cap(t.title, MAX_TITLE)}`,
+  );
+  const moreTasks = facts.tasks.length - shownTasks.length;
+  const taskText = shownTasks.length === 0 ? 'unknown' : shownTasks.join('; ') + (moreTasks > 0 ? ` (+${moreTasks} more)` : '');
+
+  const shownFiles = facts.files.slice(0, MAX_FILES).map((n) => `\`${cap(n.replace(/`/g, "'"), MAX_NAME)}\``);
+  const moreFiles = facts.files.length - shownFiles.length;
+  const fileText =
+    shownFiles.length === 0 ? 'none' : shownFiles.join(', ') + (moreFiles > 0 ? ` (+${moreFiles} more)` : '');
+
   return [
-    `## ${stamp} — unknown`,
+    `## ${stamp} — ${surface}`,
     '',
-    '- **Spec / task:** unknown',
-    '- **Prompt:** unknown',
-    '- **Did:** unknown',
-    '- **Follow-up:** unknown',
+    `- **Session:** ${session}`,
+    `- **Spec / task completed:** ${taskText}`,
+    `- **Files changed since last commit:** ${fileText}`,
     '',
     '',
   ].join('\n');
 }
 
 /** Append one entry; create the file with its title line first when it does not exist. */
-export async function appendJournalEntry(journalPath: string, clock: Clock): Promise<void> {
+export async function appendJournalEntry(journalPath: string, entry: string): Promise<void> {
   await mkdir(dirname(journalPath), { recursive: true });
   try {
     await writeFile(journalPath, JOURNAL_TITLE, { flag: 'wx' });
   } catch (e) {
     if (!(e instanceof Error) || (e as { code?: unknown }).code !== 'EEXIST') throw e;
   }
-  await appendFile(journalPath, formatEntry(clock), 'utf8');
+  // Keep a blank line before the entry when the file ends with a single newline (title only).
+  const existing = await readFile(journalPath, 'utf8');
+  const gap = existing.endsWith('\n\n') ? '' : existing.endsWith('\n') ? '\n' : '\n\n';
+  await appendFile(journalPath, gap + entry, 'utf8');
 }
 
 function envSecrets(env: Record<string, string | undefined>): string[] {
@@ -119,6 +267,7 @@ function lines(text: string): string {
 export async function journalEntry(
   ctx: Ctx,
   journalPath: string = resolve(ctx.cwd ?? process.cwd(), DEFAULT_JOURNAL_PATH),
+  git?: GitRunner,
 ): Promise<number> {
   const note = (text: string): void => {
     try {
@@ -155,9 +304,20 @@ export async function journalEntry(
   }
 
   try {
-    await appendJournalEntry(journalPath, clock);
+    let event: unknown = null;
+    try {
+      event = JSON.parse(stdin);
+    } catch {
+      // malformed stdin: no event fields, the git facts still apply
+    }
+    const fields = typeof event === 'object' && event !== null ? (event as Record<string, unknown>) : {};
+    const cwd = usableDir(fields.cwd) ?? usableDir(ctx.cwd ?? process.cwd());
+    if (cwd === null) return 0;
+    const facts = await collectFacts(git ?? makeGitRunner(), cwd, journalPath);
+    const entry = formatEntry(clock, facts, fields.session_id, env);
+    if (entry !== null) await appendJournalEntry(journalPath, entry);
   } catch {
-    note('journal-entry: could not append to the journal');
+    note('journal-entry: no entry appended (git unavailable or the journal could not be written)');
   }
   return 0;
 }

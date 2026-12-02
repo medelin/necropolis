@@ -122,7 +122,7 @@ const SUBCOMMANDS: Record<string, Subcommand> = {
   audit: auditCommand,
   check: checkSubcommand,
   'hook-check': hookCheck,
-  // Always exits 0; it never reads a field of the Stop event (A6).
+  // Always exits 0; reads only session_id and cwd of the Stop event (A6, verified).
   'journal-entry': async (ctx) => {
     const { journalEntry } = await import('./journal.js');
     return journalEntry(ctx);
