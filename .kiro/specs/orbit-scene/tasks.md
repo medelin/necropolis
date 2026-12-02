@@ -21,7 +21,7 @@ Conventions for every task:
 
 ## Tasks
 
-- [ ] 1. End-to-end slice: sample audit shown as a plain table
+- [x] 1. End-to-end slice: sample audit shown as a plain table
   - [x] 1.1 Align steering files and `.gitignore` with `packages/web`
     - `.kiro/steering/structure.md`: replace the `web/` line with `packages/web/  index.html, src/, styles/, assets/ (fonts/, img/, ASSETS.md), public/ (audio/, git-ignored)`, name `packages/web` alongside `mcp` and `gate` in the import-rules sentence, and change the asset-rules path `web/assets/ASSETS.md` to `packages/web/assets/ASSETS.md`
     - `.kiro/steering/design-system.md`: change only the front matter `fileMatchPattern` from `web/**` to `packages/web/**`; leave the body unchanged
@@ -216,7 +216,7 @@ Conventions for every task:
 - [x] 7. Checkpoint - Ensure all tests pass
   - Run `npm test` and `npm run build`. Ensure all tests pass, ask the user if questions arise.
 
-- [ ] 8. Header, view toggle, summary and equivalence
+- [x] 8. Header, view toggle, summary and equivalence
   - [x] 8.1 Implement the header, view toggle and skip link
     - `src/view.ts`: View_Toggle between Scene and Manifest_View with `aria-pressed`/current state, choice stored in `localStorage` and restored on load, switching shows and hides the views without re-running the audit
     - `index.html`, `styles/layout.css`: header with logo, file input, "Scan the orbit", View_Toggle and the Motion toggle slot (control arrives in task 10), all visible at 1280 px and 390 px; "Skip to table view" is the first focusable element, shows the Manifest_View and moves focus to it
@@ -270,7 +270,7 @@ Conventions for every task:
     - File: `packages/web/src/shipslog.test.ts`
     - _Requirements: 11.2–11.9_
 
-- [ ] 10. Accessibility and motion
+- [x] 10. Accessibility and motion
   - [x] 10.1 Implement keyboard navigation and focus styling in `src/a11y.ts`
     - Arrow keys move focus to the adjacent object in a band and across bands at the edge; `aria-label` on each object comes from `describe()`; 3 px `--running` focus ring on every interactive element in `styles/a11y.css`; every control has a visible label or an accessible name; the scan announcement reaches the live region
     - _Requirements: 13.3, 13.4, 13.5, 13.6, 13.9_
@@ -319,7 +319,7 @@ Conventions for every task:
 - [x] 11. Checkpoint - Ensure all tests pass
   - Run `npm test` and `npm run build`. Ensure all tests pass, ask the user if questions arise.
 
-- [ ] 12. Markdown report export
+- [x] 12. Markdown report export
   - [x] 12.1 Implement `src/report.ts`
     - `copyReport(result)` writes `renderMarkdown(result)` unmodified to the clipboard; on denial it falls back to a selectable text area with a copy command, and on a second failure shows the Markdown in a dialog for manual copy (text set via `textContent`)
     - _Requirements: 12.3, 12.5, 12.6, 18.6_
@@ -333,7 +333,7 @@ Conventions for every task:
     - File: `packages/web/src/report.test.ts`
     - _Requirements: 12.1–12.6, 18.6_
 
-- [ ] 13. Sound toggle (optional theme track, git-ignored file)
+- [x] 13. Sound toggle (optional theme track, git-ignored file)
   - [x] 13.1 Implement the Audio_Flag, the Sound_Toggle and its styles
     - `packages/web/vite.config.ts`: export the config as a function of a base directory; compute `existsSync(resolve(baseDir, 'public/audio/theme.mp3'))` and inject it with `define: { __NECROPOLIS_AUDIO__: JSON.stringify(exists) }`; no `import.meta.glob`, no runtime probe
     - `packages/web/src/env.d.ts`: `declare const __NECROPOLIS_AUDIO__: boolean`
@@ -355,7 +355,7 @@ Conventions for every task:
     - Extend `no-inner-html.test.ts` coverage to `sound.ts` (it is scanned automatically) and confirm `sound.ts` does not import `motion.ts`
     - **Validates: Requirements 19.1–19.19**
 
-- [ ] 14. Optional extras
+- [x] 14. Optional extras
   - [x]* 14.1 Add sortable Manifest columns
     - `src/table/table.ts`: clicking a header sorts by that column using `sortRows`, with `aria-sort`; rows are never added, removed or altered, and the default order stays the Scene order
     - Add a unit test next to it that checks the row multiset is unchanged for every column

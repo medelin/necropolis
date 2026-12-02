@@ -41,20 +41,20 @@ The hook contract was verified by an external probe on 2 December 2026 (task 1, 
     - File: `packages/gate/src/parse-command.exact.property.test.ts`
     - **Validates: Requirements 1.15**
 
-  - [ ]* 2.4 Write property test for command lines without an install command
+  - [x]* 2.4 Write property test for command lines without an install command
     - **Property 2: No Install_Command yields no Install_Request**
     - Tag comment: `// Feature: mcp-gate, Property 2: No Install_Command yields no Install_Request`
     - File: `packages/gate/src/parse-command.negative.property.test.ts`
     - **Validates: Requirements 1.16**
 
-  - [ ]* 2.5 Write property test that the parser never throws
+  - [x]* 2.5 Write property test that the parser never throws
     - **Property 3: Parser never throws**
     - Use `fc.string()` and a hostile generator with unbalanced quotes, `$(`, backticks and NUL bytes
     - Tag comment: `// Feature: mcp-gate, Property 3: Parser never throws`
     - File: `packages/gate/src/parse-command.robust.property.test.ts`
     - **Validates: Requirements 1.14**
 
-  - [ ]* 2.6 Write property test that the parser causes no side effect
+  - [x]* 2.6 Write property test that the parser causes no side effect
     - **Property 4: The parser never causes execution**
     - Spy on `child_process`, `fs` and `process.env` access, run the parser on hostile input, and assert no spy fired
     - Tag comment: `// Feature: mcp-gate, Property 4: The parser never causes execution`
@@ -76,7 +76,7 @@ The hook contract was verified by an external probe on 2 December 2026 (task 1, 
     - If network access is unavailable, stop and report it. Do not hand-write fixture content.
     - _Requirements: 6.7, 6.8_
 
-- [ ] 4. Gate verdict on fixtures
+- [x] 4. Gate verdict on fixtures
   - [x] 4.1 Implement `packages/gate/src/validate-name.ts` with `validatePypiName`, `validateNpmName` and `validateVersion`
     - PEP 503 normalisation then the PEP 508 name check; npm lowercase check with the 214-character ceiling counted on the full `@scope/name`; discard a version that is not an exact version of its ecosystem and return a Note
     - Pure functions with no `node:*` import
@@ -91,19 +91,19 @@ The hook contract was verified by an external probe on 2 December 2026 (task 1, 
     - Unit tests in `gate.test.ts` with a stubbed `checkPackage`: one example per row of the design's verdict table, an invalid name makes no fetch call, a Fail_Open package does not hide a block from another package, no install command gives `allow` with no Notes
     - _Requirements: 2.3, 2.5, 3.1, 3.2, 3.3, 3.4, 3.5, 3.6, 3.7, 3.8, 4.1, 4.2, 4.3, 4.4_
 
-  - [ ]* 4.3 Write property test that only validated names reach a lookup
+  - [x]* 4.3 Write property test that only validated names reach a lookup
     - **Property 5: Validated names only reach a request**
     - Tag comment: `// Feature: mcp-gate, Property 5: Validated names only reach a request`
     - File: `packages/gate/src/gate.names.property.test.ts`
     - **Validates: Requirements 2.3, 2.5**
 
-  - [ ]* 4.4 Write property test for the verdict fold
+  - [x]* 4.4 Write property test for the verdict fold
     - **Property 6: Verdict is a deterministic function of state and contamination**
     - Tag comment: `// Feature: mcp-gate, Property 6: Verdict is a deterministic function of state and contamination`
     - File: `packages/gate/src/gate.verdict.property.test.ts`
     - **Validates: Requirements 3.2, 3.3, 3.4, 3.5, 3.8, 4.4**
 
-  - [ ]* 4.5 Write property test for fail-open
+  - [x]* 4.5 Write property test for fail-open
     - **Property 7: Core state `unknown` or an internal error never blocks alone**
     - Tag comment: `// Feature: mcp-gate, Property 7: Core state unknown or an internal error never blocks alone`
     - File: `packages/gate/src/gate.failopen.property.test.ts`
@@ -116,7 +116,7 @@ The hook contract was verified by an external probe on 2 December 2026 (task 1, 
     - Unit tests in `render.test.ts`: one example per label row, successor and no-successor endings, contaminated example, a grep-style assertion that "dead" never appears for presumed or unknown states
     - _Requirements: 5.1, 5.2, 5.3, 5.4, 5.5, 5.6, 5.7, 5.8, 5.9, 5.11_
 
-  - [ ]* 4.7 Write property test for output escaping
+  - [x]* 4.7 Write property test for output escaping
     - **Property 9: Output never contains an unvalidated URL or an unescaped control character**
     - Tag comment: `// Feature: mcp-gate, Property 9: Output never contains an unvalidated URL or an unescaped control character`
     - File: `packages/gate/src/render.property.test.ts`
@@ -131,7 +131,7 @@ The hook contract was verified by an external probe on 2 December 2026 (task 1, 
 - [x] 5. Checkpoint - Ensure all tests pass
   - Ensure all tests pass, ask the user if questions arise.
 
-- [ ] 6. Wire `deps-gate` to the gate CLI
+- [x] 6. Wire `deps-gate` to the gate CLI
   - [x] 6.1 Add the `hook-check` subcommand in `packages/gate/src/hook-check.ts` and register it in `cli.ts`
     - Read the hook event JSON from stdin. Take the command line from `tool_input.command`; take the working directory from `tool_input.cwd`, or from the top-level `cwd` when `tool_input.cwd` is null or absent. Never pass the command line through a shell or an argv expansion.
     - Parse the whole string with `parseCommandLine` before loading anything else. When it returns no Install_Request and no Note, exit 0 at once, without importing the Core, the file cache or the network code (the hook fires for every shell call).
@@ -162,14 +162,14 @@ The hook contract was verified by an external probe on 2 December 2026 (task 1, 
     - Mention the known gap: a hook process killed by the hook timeout cannot fail open from inside the gate, and the effect of a hook timeout on the tool call is not verified
     - _Requirements: 8.11, 8.12, 8.13_
 
-- [ ] 7. Live mode and file cache
+- [x] 7. Live mode and file cache
   - [x] 7.1 Implement `packages/gate/src/file-cache.ts` exporting `makeFileCache(cacheDir?)`
     - One file per URL named `<sha256-hex(url)>.json` in `~/.cache/necropolis/` holding `{ url, storedAt, ttlMs, body }`; atomic write via temporary file and `rename`; entry valid for 24 hours by the injected clock; corrupt, missing or expired files are a miss
     - If the directory cannot be created, return a no-op cache and report that so the caller can add a Note
     - Unit tests in `file-cache.test.ts` with a temporary directory and a fake clock: hit within 24 h, miss at 24 h, corrupt file is a miss, unwritable directory falls back to the no-op cache, a partial `.tmp` file never shadows a valid entry
     - _Requirements: 6.1, 6.2, 6.3_
 
-  - [ ]* 7.2 Write property test for cache round-trip within the TTL
+  - [x]* 7.2 Write property test for cache round-trip within the TTL
     - **Property 8: Cache round-trip within TTL**
     - Tag comment: `// Feature: mcp-gate, Property 8: Cache round-trip within TTL`
     - File: `packages/gate/src/file-cache.property.test.ts`
@@ -181,7 +181,7 @@ The hook contract was verified by an external probe on 2 December 2026 (task 1, 
     - Tests in `cli.audit.test.ts` (fixture mode, the sample manifests in `fixtures/`) and `node-deps.test.ts` with an injected fake `fetch` proving: fixture mode never touches the cache directory, and live mode answers a repeated URL from the cache without a second fetch. No test reaches the network.
     - _Requirements: 6.1, 6.2, 6.3, 6.4, 6.5, 7.2, 7.4, 7.5_
 
-- [ ] 8. `report-on-stop` hook
+- [x] 8. `report-on-stop` hook
   - [x] 8.1 Implement `packages/gate/src/journal.ts` and the `journal-entry` subcommand in `cli.ts`  (first version; superseded by 8.3, which derives the entry from git)
     - The `Stop` event shape is NOT verified (A6), so this sub-task reads no field of the event. It still reads stdin, writes one entry in the design's "Journal Entry Format" with the ISO timestamp from the injected clock and `"unknown"` for the surface, spec/task, prompt, what was done and follow-up (Requirement 9.3), and always exits 0.
     - Create `docs/kiro-journal.md` with the title `# Kiro Journal` if missing; append only (`appendFile`); never write the raw event or any environment value. The journal path is a parameter so tests use a temporary directory.

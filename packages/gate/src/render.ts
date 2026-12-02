@@ -3,6 +3,7 @@
 // Pure string code. Registry text is stripped of control characters and each
 // printed line is capped. The word "dead" is never generated here.
 
+import { safeRegistryUrl } from '@necropolis/core';
 import type { EvidenceItem } from '@necropolis/core';
 import type { GateResult, PackageCheck } from './types.js';
 
@@ -16,9 +17,13 @@ function plainText(text: string): string {
     : noControl;
 }
 
-/** Print a URL only when non-empty. Core has already passed it through safeRegistryUrl. */
+/**
+ * Print a URL only when it is a clean http(s) URL. Core already filters registry
+ * URLs, but the gate does not rely on that: anything else prints `(link withheld)`.
+ */
 function link(url: string): string {
-  return url.length > 0 ? url : LINK_WITHHELD;
+  const safe = typeof url === 'string' ? safeRegistryUrl(url) : undefined;
+  return safe ?? LINK_WITHHELD;
 }
 
 function packageLabel(check: PackageCheck): string {
@@ -141,7 +146,18 @@ export function renderAllowNotes(result: GateResult): string {
   return lines.map(plainText).join('\n');
 }
 
-/** The GateResult serialised directly (Req 5.9). */
+/** The GateResult serialised (Req 5.9). URLs that fail the http(s) check become `(link withheld)`. */
 export function renderJson(result: GateResult): string {
-  return JSON.stringify(result, null, 2);
+  const withheld: GateResult = {
+    ...result,
+    checks: result.checks.map((check) => {
+      const out: PackageCheck = {
+        ...check,
+        evidence: check.evidence.map((e) => ({ ...e, source_url: link(e.source_url) })),
+      };
+      if (check.successor) out.successor = { ...check.successor, source_url: link(check.successor.source_url) };
+      return out;
+    }),
+  };
+  return JSON.stringify(withheld, null, 2);
 }

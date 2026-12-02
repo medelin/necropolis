@@ -1,5 +1,30 @@
 # Architecture
 
+Necropolis is one engine with three hosts. Every state it reports comes with evidence (fact, source URL, observed-at time). The word "dead" appears only for an explicit registry signal.
+
+## Packages
+
+```
+packages/core   pure engine, no Node-only and no DOM-only API; fetch, clock and cache are injected
+packages/web    static page (Vite, plain DOM and SVG, CSS animations)        -> depends on core
+packages/gate   CLI: hook-check, check, audit, journal-entry, and `gate "<command line>"`  -> depends on core
+packages/mcp    necropolis-mcp, stdio MCP server                              -> depends on core
+```
+
+`core` imports from none of the others. Tests sit next to the code as `*.test.ts`. Tests never use the network; they read the recorded responses in `fixtures/`. `NECROPOLIS_FIXTURES=1` switches the gate and the MCP server to those fixtures.
+
+### Core
+
+`audit(text, fileName, deps)` parses `requirements.txt` or `package.json` (`parsers/`), asks the registries and OSV.dev through the injected `fetch` (`sources/`, at most 6 requests at a time), and scores each entry (`scoring/`). The result lists, per package, a state (`alive`, `adrift`, `wreck`, `unknown`), a `contaminated` flag with 0 to 3 rings, evidence, a successor where `data/successors.json` has one, and a template epitaph. `report/` renders the Markdown report. `checkPackage(ecosystem, name, version, deps)` runs the same lookup and scoring for one package. The 24-month and 48-month thresholds are set in `config.ts`.
+
+### Web
+
+`app.ts` reads the manifest, runs `audit` with browser dependencies (in-memory plus `sessionStorage` cache, 24 hours) or with the bundled sample (`#sample`, recorded fixtures, no network). The result is shown twice: the SVG scene (`scene/`) and the Manifest table (`table/`), which carries the same information. Both open the Ship's log evidence dialog (`shipslog.ts`). `report.ts` builds the Markdown for "Copy report". `sound.ts` is an optional toggle for a git-ignored audio file. Text from registries is inserted only as text nodes, and links pass `safeRegistryUrl`. The page is deployed to GitHub Pages by `.github/workflows/pages.yml` (`npm ci`, `npm test`, `npm run build`).
+
+### MCP server
+
+`necropolis-mcp` registers two tools, `check_package` and `audit_manifest`, and is listed in `.kiro/settings/mcp.json`. In live mode it uses Node `fetch`, the system clock and the same file cache as the gate (`~/.cache/necropolis/`, 24 hours). It is independent of the gate: deleting `packages/mcp` does not affect the hooks.
+
 ## Install-time enforcement (deps-gate)
 
 ### Hook flow
@@ -54,3 +79,39 @@ No fallback agent hook exists. If the IDE check fails, a Fallback_Hook (Requirem
 ### Known gap: hook timeout
 
 The hook timeout is 15 seconds. A process killed by that timeout cannot fail open from inside the gate. The effect of a hook timeout on the tool call has not been verified. To keep the risk small, the gate exits before loading the Core for commands that are not installs.
+
+## Journal hook (report-on-stop)
+
+```
+agent turn ends
+  -> Kiro Stop hook `report-on-stop` (.kiro/hooks/report-on-stop.json)
+  -> node packages/gate/bin/gate.js journal-entry   (event JSON on stdin)
+  -> append one entry to docs/kiro-journal.md, or nothing
+  -> always exit 0
+```
+
+The verified `Stop` event carries only `session_id`, `hook_event_name` and `cwd`. The entry is therefore derived by the hook: a timestamp, a short session id prefix, the surface (from the presence of `KIRO_SESSION_ID` or `KIRO_CHAT_LOG_FILE`, never their values), the files changed in the working tree since the last commit, and the tasks whose checkbox changed from `[ ]` to `[x]` since `HEAD`. A turn with no changed file and no completed task appends nothing. The journal is append-only.
+
+### Git trust boundary
+
+A repository can carry configuration that runs commands. The hook therefore treats the working tree as untrusted input:
+
+- Git is started only from `packages/gate/src/git.ts`, with no shell, a minimal environment (`PATH` plus fixed values), hardening arguments before the subcommand (`core.fsmonitor=false`, `core.hooksPath=/dev/null`, `diff.external=`, `core.pager=cat`) and a 3-second timeout after which the process is killed.
+- Git runs only in the trusted workspace root or a directory inside it. An event `cwd` that resolves elsewhere skips the git-derived sections.
+- Before any `git status` or `git show`, the repository-local configuration is listed for command-bearing keys (filters, textconv, `sshCommand`, includes and similar). If the listing finds one, or fails, git is not used further and one "skipped" entry is appended instead. Submodules are ignored.
+- No git executable, no `.git` directory up the tree, or a `cwd` outside the workspace append nothing.
+- The raw event and environment values are never written.
+
+
+## What is verified and what is not
+
+| Area | Status |
+| --- | --- |
+| `deps-gate` and `report-on-stop` in kiro-cli 3.8.1 (v3 engine, `--v3 --trust-workspace`) | Verified by probe on 2 December 2026 |
+| Exit code 2 blocks; exit code 1 does not | Verified in kiro-cli 3.8.1 |
+| Same hooks in the Kiro IDE | **Not verified** (checklist above, not run) |
+| Effect of a hook timeout on the tool call | **Not verified** |
+| Behaviour of an agent that is told to install the named successor | Observed in the probe, not guaranteed |
+| Core, gate, MCP server and web page | Covered by the test suites (unit and property-based, on fixtures) |
+| Live registry answers | Not covered by tests; fixtures were captured on the dates recorded in `fixtures/` |
+| Any custom Kiro agent | None exists (`.kiro/agents/` is empty) |
