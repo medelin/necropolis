@@ -9,8 +9,12 @@
 // completed task appends nothing (no entry, no file). The raw event and environment values
 // are never written. Git runs only in the trusted workspace root (ctx.cwd) or a directory
 // inside it, and only through the hardened helper in git.ts; an event cwd that resolves
-// elsewhere skips the git-derived sections. The journal is append-only (Req 9.4) and gets a title line when
-// missing (Req 9.5). The command always exits 0.
+// elsewhere skips the git-derived sections. Before any `git status` or `git show`, the
+// repository-local configuration is listed for command-bearing keys (filters, textconv,
+// sshCommand, includes ...); if the listing finds one or fails, git is not used further and one
+// "skipped" entry is appended instead (Req 9.12 to 9.16). No git executable (ENOENT), no .git up
+// the tree, or an event cwd outside the workspace append nothing. The journal is append-only
+// (Req 9.4) and gets a title line when missing (Req 9.5). The command always exits 0.
 //
 // Opt-in `--record-event <path>` (or NECROPOLIS_RECORD_STOP_EVENT=<path>) writes a
 // sanitised "event shape". The committed hook never uses it.
@@ -19,7 +23,7 @@ import { appendFile, mkdir, readFile, realpath, writeFile } from 'node:fs/promis
 import { dirname, isAbsolute, relative, resolve, sep } from 'node:path';
 import type { Clock } from '@necropolis/core';
 import type { Ctx } from './cli.js';
-import { GIT_CALL_TIMEOUT_MS, runGit } from './git.js';
+import { GIT_CALL_TIMEOUT_MS, hasGitDir, runGit, runGitResult, untrustedGitConfigKeys } from './git.js';
 
 export const JOURNAL_TITLE = '# Kiro Journal\n\n';
 export const DEFAULT_JOURNAL_PATH = 'docs/kiro-journal.md';
@@ -46,15 +50,32 @@ const TASK_LINE = /^\s*- \[([ xX~-])\]\s+(\d+(?:\.\d+)*)\.?\s+(.*)$/;
 /** Runs `git <args>` in `cwd` and returns stdout. Rejects on any failure (missing git, not a repo, timeout). */
 export type GitRunner = (args: string[], cwd: string) => Promise<string>;
 
-/** The real runner: the hardened git helper plus a total time budget for the whole hook. */
-export function makeGitRunner(): GitRunner {
+/**
+ * Lists the command-bearing keys of the local git configuration. Resolves with `[]` when there
+ * is none and throws `GitConfigCheckError` when the listing fails (Req 9.12, 9.14).
+ */
+export type ConfigCheck = (cwd: string) => Promise<string[]>;
+
+/** The real git access: the hardened helper, with one total time budget shared by every call of the hook. */
+export function makeGitBudget(): { run: GitRunner; config: ConfigCheck } {
   const deadline = Date.now() + GIT_TOTAL_BUDGET_MS;
-  return async (args, cwd) => {
+  const slice = (): number => {
     const left = deadline - Date.now();
     if (left <= 0) throw new Error('git time budget exhausted');
-    return runGit(args, cwd, Math.min(GIT_CALL_TIMEOUT_MS, left));
+    return Math.min(GIT_CALL_TIMEOUT_MS, left);
+  };
+  return {
+    run: async (args, cwd) => runGit(args, cwd, slice()),
+    config: async (cwd) => untrustedGitConfigKeys(cwd, slice(), runGitResult),
   };
 }
+
+/** The real runner: the hardened git helper plus a total time budget for the whole hook. */
+export function makeGitRunner(): GitRunner {
+  return makeGitBudget().run;
+}
+
+export const GIT_SKIPPED_LINE = 'Git information skipped: the repository configuration is not trusted.';
 
 export function stripControl(text: string): string {
   return text.replace(CONTROL, '');
@@ -134,7 +155,7 @@ export async function trustedGitCwd(eventCwd: unknown, trusted: string): Promise
 /** Collect the facts about the turn from git. Rejects when git is unavailable. */
 export async function collectFacts(git: GitRunner, cwd: string, journalPath: string): Promise<TurnFacts> {
   const root = (await git(['rev-parse', '--show-toplevel'], cwd)).replace(/\r?\n$/, '');
-  const status = await git(['status', '--porcelain=v1', '-z', '--untracked-files=all'], cwd);
+  const status = await git(['status', '--porcelain=v1', '-z', '--untracked-files=all', '--ignore-submodules=all'], cwd);
   const journalRel = relative(resolve(root), resolve(journalPath)).split(sep).join('/');
   const all = parsePorcelainZ(status).filter((n) => n !== journalRel);
 
@@ -159,6 +180,28 @@ export async function collectFacts(git: GitRunner, cwd: string, journalPath: str
   return { files: all, tasks };
 }
 
+function entryHeader(
+  clock: Clock,
+  sessionId: unknown,
+  env: Record<string, string | undefined>,
+): { heading: string; session: string } {
+  const stamp = new Date(clock.now()).toISOString();
+  const surface = env.KIRO_SESSION_ID || env.KIRO_CHAT_LOG_FILE ? 'kiro-cli' : 'unknown';
+  const session =
+    typeof sessionId === 'string' && SESSION_ID.test(sessionId) ? sessionId.slice(0, SESSION_PREFIX) : 'unknown';
+  return { heading: `## ${stamp} — ${surface}`, session };
+}
+
+/** The entry for a turn whose git facts were skipped because the repository configuration is not trusted (Req 9.16). */
+export function formatSkippedEntry(
+  clock: Clock,
+  sessionId: unknown,
+  env: Record<string, string | undefined>,
+): string {
+  const { heading, session } = entryHeader(clock, sessionId, env);
+  return [heading, '', `- **Session:** ${session}`, `- ${GIT_SKIPPED_LINE}`, '', ''].join('\n');
+}
+
 /** Render one entry, or `null` when the turn changed no file and completed no task. */
 export function formatEntry(
   clock: Clock,
@@ -167,10 +210,7 @@ export function formatEntry(
   env: Record<string, string | undefined>,
 ): string | null {
   if (facts.files.length === 0 && facts.tasks.length === 0) return null;
-  const stamp = new Date(clock.now()).toISOString();
-  const surface = env.KIRO_SESSION_ID || env.KIRO_CHAT_LOG_FILE ? 'kiro-cli' : 'unknown';
-  const session =
-    typeof sessionId === 'string' && SESSION_ID.test(sessionId) ? sessionId.slice(0, SESSION_PREFIX) : 'unknown';
+  const { heading, session } = entryHeader(clock, sessionId, env);
 
   const shownTasks = facts.tasks.slice(0, MAX_TASKS).map(
     (t) => `${cap(t.spec, MAX_NAME)} / ${cap(t.id, 20)} ${cap(t.title, MAX_TITLE)}`,
@@ -184,7 +224,7 @@ export function formatEntry(
     shownFiles.length === 0 ? 'none' : shownFiles.join(', ') + (moreFiles > 0 ? ` (+${moreFiles} more)` : '');
 
   return [
-    `## ${stamp} — ${surface}`,
+    heading,
     '',
     `- **Session:** ${session}`,
     `- **Spec / task completed:** ${taskText}`,
@@ -278,6 +318,7 @@ export async function journalEntry(
   ctx: Ctx,
   journalPath: string = resolve(ctx.cwd ?? process.cwd(), DEFAULT_JOURNAL_PATH),
   git?: GitRunner,
+  configCheck?: ConfigCheck,
 ): Promise<number> {
   const note = (text: string): void => {
     try {
@@ -326,7 +367,30 @@ export async function journalEntry(
       note('journal-entry: event cwd is outside the workspace; git was not run');
       return 0;
     }
-    const facts = await collectFacts(git ?? makeGitRunner(), cwd, journalPath);
+    const root = await realDir(ctx.cwd ?? process.cwd());
+    if (root === null || !hasGitDir(root)) {
+      note('journal-entry: no .git in the workspace root or a parent; git was not run');
+      return 0;
+    }
+    const budget = git === undefined || configCheck === undefined ? makeGitBudget() : null;
+    const runner = git ?? (budget as ReturnType<typeof makeGitBudget>).run;
+    const check = configCheck ?? (budget as ReturnType<typeof makeGitBudget>).config;
+    // Req 9.12 to 9.16: no other git process starts until the local configuration is known to be clean.
+    let untrusted: boolean;
+    try {
+      untrusted = (await check(cwd)).length > 0;
+    } catch (e) {
+      if ((e as { reason?: unknown } | null)?.reason === 'spawn' && (e as { errno?: unknown }).errno === 'ENOENT') {
+        note('journal-entry: git was not found; nothing appended');
+        return 0;
+      }
+      untrusted = true;
+    }
+    if (untrusted) {
+      await appendJournalEntry(journalPath, formatSkippedEntry(clock, fields.session_id, env));
+      return 0;
+    }
+    const facts = await collectFacts(runner, cwd, journalPath);
     const entry = formatEntry(clock, facts, fields.session_id, env);
     if (entry !== null) await appendJournalEntry(journalPath, entry);
   } catch {

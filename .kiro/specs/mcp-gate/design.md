@@ -79,7 +79,7 @@ packages/gate/
 │   ├── render.ts                # message templates, escaping (pure) → Req 5
 │   ├── file-cache.ts            # Node Cache impl: ~/.cache/necropolis/ → Req 6
 │   ├── node-deps.ts             # Node CoreDeps factory (fetch/clock/cache/fixtureMode)
-│   ├── git.ts                   # the single hardened git helper: runGit, GIT_HARDENING_ARGS, gitEnv → Req 9.11
+│   ├── git.ts                   # the single hardened git helper: runGit, runGitResult, GIT_HARDENING_ARGS, gitEnv, untrustedGitConfigKeys, isGitConfigTrusted, hasGitDir → Req 9.11–9.16
 │   └── types.ts                 # Install_Request, Verdict, GateResult
 └── (tests) *.test.ts next to each module above
 ```
@@ -659,7 +659,27 @@ The command line arrives only on stdin and is treated as text. It is never place
   - The environment is built by `gitEnv` and is exactly `PATH` plus `GIT_CONFIG_NOSYSTEM=1`, `GIT_CONFIG_GLOBAL=/dev/null` and `GIT_TERMINAL_PROMPT=0`.
   - Each call has a 3 s limit and the whole hook run has a 7 s total; the budget lives in `journal.ts`. On expiry the child gets SIGKILL and the call rejects immediately, without waiting for the process to exit.
   - Output is capped at 8 MiB.
-- **(d) Residual risk.** Inside the trusted workspace the repository's own git config is still read, and only the four keys listed above are overridden. Other command-running keys are not enumerated, so the workspace itself must be trusted.
+  - `runGit(args, opts)` keeps its signature and its behaviour for every existing caller: it resolves with stdout on exit code 0 and rejects on any other exit code, a spawn error, a timeout or an output overflow. A new sibling `runGitResult(args, opts)` shares the same spawn, environment, time limit and output cap, and resolves with `{ code, stdout }` for any exit code of the child. It still rejects on a spawn error, a timeout or an output overflow. `runGit` is implemented on top of `runGitResult` and throws when `code !== 0`. Only the config check of (e) uses `runGitResult`, because `git config --get-regexp` reports "no match" as exit code 1 with empty output.
+  - Every git argument vector is `[...GIT_HARDENING_ARGS, <subcommand>, ...]`, with `GIT_HARDENING_ARGS = ['--no-optional-locks', '-c', 'core.fsmonitor=false', '-c', 'core.hooksPath=/dev/null', '-c', 'diff.external=', '-c', 'core.pager=cat']`. The planned vectors are:
+    - Config check (e): `[...GIT_HARDENING_ARGS, 'config', '--local', '--name-only', '--get-regexp', GIT_CONFIG_DENY_REGEXP]`, with `GIT_CONFIG_DENY_REGEXP = '^(filter\\.|diff\\..*\\.(textconv|command)|core\\.(sshcommand|alternaterefscommand)|include\\.path$|includeif\\..*\\.path$)'`. Git lowercases section and variable names in the keys it matches, so the pattern is lower case; the subsection part of a key keeps its case.
+    - Status: `[...GIT_HARDENING_ARGS, 'status', '--porcelain=v1', '-z', '--untracked-files=all', '--ignore-submodules=all']`.
+    - Task read: `[...GIT_HARDENING_ARGS, 'show', 'HEAD:<path>']`, unchanged. It runs only after (e) has found the configuration trusted.
+- **(d) Residual risk.** The hardening arguments, the reduced environment, the config check of (e) and `--ignore-submodules=all` stop the repository-controlled command paths that are known and listed. What remains:
+  - Command-bearing keys outside `GIT_CONFIG_DENY_REGEXP`. The pattern is an allow-by-exclusion list of known keys, not an enumeration of every key a future git version may honour.
+  - Configuration that `--local` does not list: `config.worktree` when `extensions.worktreeConfig` is set, and files reached through `include.path` or `includeIf.<condition>.path`. The includes are not followed. Their mere presence is an untrusted key (e), so the hook skips git instead of reading the included file.
+  - System and global configuration are switched off by `GIT_CONFIG_NOSYSTEM=1` and `GIT_CONFIG_GLOBAL=/dev/null`, so nothing from them is read. The hook therefore also ignores settings a user keeps there, such as `safe.directory`. A repository that git refuses to open for that reason makes a git call fail after a clean config listing, which appends nothing (Requirement 9.16).
+  - The `git` executable found through `PATH` is trusted. A hostile `PATH` entry is outside the scope of this hook.
+  - A time-of-check/time-of-use gap: a process that rewrites `.git/config` between the config check and `git status` is not defended against.
+  - Inside the trusted workspace, the hook still trusts the working tree contents themselves, since `git status` reads them. The workspace must be trusted by the user.
+- **(e) Pre-status config check (Req 9.12 to 9.16).** `journal.ts` runs the check before any other git process.
+  - `untrustedGitConfigKeys(cwd)` in `git.ts` calls `runGitResult` with the config vector above and returns the offending key names.
+    - Exit code 0: split stdout on newlines, drop empty lines, and re-check each key in code with `new RegExp(GIT_CONFIG_DENY_REGEXP, 'i')`. The case-insensitive match does not depend on git's lowercasing, which applies to section and variable but not to a subsection such as `filter.<name>`. The function returns every listed key. Because git already filtered the output, a key that fails the code check is still returned: any non-empty output is untrusted.
+    - Exit code 1 with empty stdout: returns `[]` (no such key).
+    - Exit code 1 with output, any other exit code, a spawn error, a timeout, or an output overflow: throws `GitConfigCheckError`.
+  - `isGitConfigTrusted(cwd)` returns `true` only when `untrustedGitConfigKeys` returns `[]` without throwing. Every other outcome is `false`. `GitConfigCheckError` carries a `reason` (`'exit'`, `'timeout'`, `'overflow'` or `'spawn'`), and a `'spawn'` failure with `ENOENT` (git not installed) is the one case `journal.ts` treats as "git unavailable" (nothing appended, see (f)) instead of "untrusted".
+  - When `isGitConfigTrusted` returns `false`, `journal.ts` starts no further git process: no `git status` and no `git show`. It leaves out the files and tasks fields and appends the skip entry of "Journal Entry Format" (Req 9.14, 9.16), then exits 0. The `include.path` and `includeIf.<condition>.path` keys count as untrusted for the reason given in Req 9.13.
+- **(f) Where the skip applies and where nothing is appended.** Not being a repository is decided without git. `hasGitDir(root)` walks from the trusted root to the filesystem root with `fs.statSync` and returns `true` when a `.git` file or directory exists at any level (a `.git` file covers worktrees and submodule checkouts). When it returns `false`, no git process starts and nothing is appended (Req 9.6, 9.16). The same holds when the `git` executable is not found (`ENOENT`) at the config check, when the event `cwd` is not accepted by (a), and when a git call after a clean config listing fails or times out. The skip entry is therefore written only when `hasGitDir` is `true`, the `cwd` is accepted, and `isGitConfigTrusted` returns `false` because of a listed key, a non-zero exit with or without output, a timeout, an output overflow, or a spawn error other than `ENOENT` (for example `EACCES`). `ENOENT` is the one spawn error that is excluded: it appends nothing, since git is simply unavailable and no repository configuration was seen.
+- **(g) Budget.** The config check uses one 3-second call from the same 7-second total as the status and show calls.
 
 ### Fallback_Hook (not created now)
 
@@ -691,9 +711,19 @@ The `Stop` event holds no prompt, summary or follow-up (A6), so the entry has no
 - **Surface:** `kiro-cli` when `KIRO_SESSION_ID` or `KIRO_CHAT_LOG_FILE` is set in the hook environment, otherwise `unknown`. Only presence is read, never the value. Presence for `Stop` is not verified, and the Kiro IDE may set the same variables, so the value is a best effort and the `Stop` event itself is verified on kiro-cli only.
 - **Session:** the first 8 characters of `session_id` when it matches `^[A-Za-z0-9_-]{1,128}$`, otherwise `unknown`.
 - **Working directory:** the event's `cwd` when it is an existing directory, otherwise the process working directory. The journal path stays `docs/kiro-journal.md` relative to the process working directory (the workspace root for a hook, A1).
-- **Files changed:** `git status --porcelain=v1 -z --untracked-files=all`, run with `execFile` (no shell) and a 3-second timeout per call (7 seconds in total, under the 10-second hook timeout). Names only. Renames list the new name. The Journal itself is excluded, so the hook does not trigger itself. At most 20 names of at most 120 characters, then "(+N more)". Control characters are stripped.
+- **Files changed:** `git status --porcelain=v1 -z --untracked-files=all --ignore-submodules=all` (after the hardening arguments, and only after the config check of "Git trust boundary and hardening" (e) found the configuration trusted), run through the `runGit` helper (no shell) and a 3-second timeout per call (7 seconds in total, under the 10-second hook timeout). Names only. Renames list the new name. The Journal itself is excluded, so the hook does not trigger itself. At most 20 names of at most 120 characters, then "(+N more)". Control characters are stripped.
 - **Spec / task completed:** for each changed `.kiro/specs/<spec>/tasks.md`, the task lines whose checkbox is `[x]` now and was not `[x]` in `HEAD` (read with `git show HEAD:<path>`; a file without a HEAD version counts every `[x]` task as new). A task that was un-checked reports nothing. At most 10 tasks, titles capped at 80 characters, control characters stripped. `unknown` when no task completed but a file changed.
-- **Idle turns:** when no file (apart from the Journal) changed and no task completed, no entry is appended and the Journal is not created. When git is missing, the directory is not a repository, or a call times out, nothing is established and nothing is appended. The command still exits 0.
+- **Idle turns:** when no file (apart from the Journal) changed and no task completed, no entry is appended and the Journal is not created. When the `git` executable is not found (`ENOENT`), no `.git` file or directory exists in the trusted root or a parent (found by a filesystem lookup, without starting git), the event `cwd` is not accepted, or a git call after a clean config listing fails or times out, nothing is established and nothing is appended. The command still exits 0.
+- **Skipped git (exception to the idle rule, Req 9.16):** when the pre-status config check finds the repository configuration untrusted, nothing could be established about the turn, so one entry is appended instead of none. It has the date and time, the Surface and the Session fields as above, no Files and no Spec / task line, and one line:
+
+  ```markdown
+  ## 2026-12-02T14:03:11.000Z — kiro-cli
+
+  - **Session:** a1b2c3d4
+  - Git information skipped: the repository configuration is not trusted.
+  ```
+
+  The entry stays append-only, holds no environment value or raw event, and is at most one per `Stop` event. The exception does not cover the cases listed under "Idle turns" above, which append nothing.
 - **Known limitation:** the working tree is compared with the last commit, not with the state at the start of the turn. Changes that stay uncommitted from earlier turns therefore appear again in the entries of later turns, and a turn that only edits an already-modified file is indistinguishable from one that did nothing new. The entry says "since last commit" for this reason.
 - **Secrets:** `journal-entry` never writes the raw stdin JSON or any environment value. It writes only the derived fields above. Git's own output is limited to file names and task titles, both sanitised.
 - **Append-only:** implemented as `fs.appendFile`; the file is read only to decide whether a blank line must precede the entry. Earlier entries cannot be altered by this code path (Req 9.4).

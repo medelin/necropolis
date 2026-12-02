@@ -11,6 +11,7 @@ import { fileURLToPath } from 'node:url';
 import fc from 'fast-check';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { runCli, type Ctx } from './cli.js';
+import { GitConfigCheckError, runGit } from './git.js';
 import {
   completedTasks,
   formatEntry,
@@ -27,6 +28,7 @@ const FIXTURE_EVENT = fileURLToPath(new URL('../../../fixtures/hooks/stop-event.
 const NOW = Date.UTC(2026, 11, 2, 14, 3, 11);
 const clock = { now: () => NOW };
 const KIRO_ENV = { KIRO_SESSION_ID: 'present' };
+const SKIP_LINE = 'Git information skipped: the repository configuration is not trusted.';
 
 let dir: string;
 let savedCeiling: string | undefined;
@@ -394,7 +396,7 @@ describe('journal-entry trust boundary for the event cwd', () => {
     expect(controlRan).toBe(true);
   });
 
-  it('exits 0 and appends nothing when git hangs past the timeout', async () => {
+  it('exits 0 and writes the skip entry when the config check hangs past the timeout', async () => {
     const bin = join(outside, 'bin');
     await mkdir(bin);
     await writeFile(join(bin, 'git'), '#!/bin/sh\nexec sleep 30\n');
@@ -406,7 +408,7 @@ describe('journal-entry trust boundary for the event cwd', () => {
       const t0 = Date.now();
       expect(await journalEntry(ctx, journalFile())).toBe(0);
       expect(Date.now() - t0).toBeLessThan(6000);
-      expect(existsSync(journalFile())).toBe(false);
+      expect(await readJournal()).toContain(SKIP_LINE);
     } finally {
       process.env.PATH = saved;
     }
@@ -434,9 +436,15 @@ describe('journal-entry without usable git', () => {
       clock,
       cwd: dir,
     };
-    const code = await journalEntry(ctx, journalFile(), async () => {
-      throw new Error('git: command not found');
-    });
+    await mkdir(join(dir, '.git'));
+    const code = await journalEntry(
+      ctx,
+      journalFile(),
+      async () => {
+        throw new Error('git failed');
+      },
+      async () => [],
+    );
     expect(code).toBe(0);
     expect(existsSync(journalFile())).toBe(false);
   });
@@ -456,10 +464,16 @@ describe('journal-entry without usable git', () => {
       cwd: dir,
     };
     const seen: string[][] = [];
-    const code = await journalEntry(ctx, journalFile(), async (args) => {
-      seen.push(args);
-      return args[0] === 'rev-parse' ? `${dir}\n` : 'M  stub.txt\0';
-    });
+    await mkdir(join(dir, '.git'));
+    const code = await journalEntry(
+      ctx,
+      journalFile(),
+      async (args) => {
+        seen.push(args);
+        return args[0] === 'rev-parse' ? `${dir}\n` : 'M  stub.txt\0';
+      },
+      async () => [],
+    );
     expect(code).toBe(0);
     expect(seen.map((a) => a[0])).toEqual(['rev-parse', 'status']);
     expect(await readJournal()).toContain('`stub.txt`');
@@ -619,5 +633,269 @@ describe('--record-event and NECROPOLIS_RECORD_STOP_EVENT', () => {
       }),
       { numRuns: 50 },
     );
+  });
+});
+
+describe('journal-entry configuration check (Req 9.12 to 9.16)', () => {
+  let aux: string;
+  beforeEach(async () => {
+    await initRepo();
+    aux = await mkdtemp(join(tmpdir(), 'necropolis-aux-'));
+  });
+  afterEach(async () => {
+    await rm(aux, { recursive: true, force: true });
+  });
+
+  const ctxWith = (stdin: string): Ctx => ({
+    args: [],
+    json: false,
+    deps: async () => {
+      throw new Error('unused');
+    },
+    readStdin: async () => stdin,
+    out: () => undefined,
+    err: () => undefined,
+    env: KIRO_ENV,
+    clock,
+    cwd: dir,
+  });
+
+  const expectSkipEntry = async (): Promise<void> => {
+    const text = await readJournal();
+    expect(text).toContain(SKIP_LINE);
+    expect(text).toContain('- **Session:** a1b2c3d4');
+    expect(text).toContain('## 2026-12-02T14:03:11.000Z — kiro-cli');
+    expect(text).not.toContain('Files changed');
+    expect(text).not.toContain('Spec / task completed');
+    expect(text.match(/^## /gm)).toHaveLength(1);
+  };
+
+  /** A fake `git` first on PATH that logs each call; returns the restore function. */
+  async function fakeGit(script: string): Promise<{ log: string; restore: () => void }> {
+    const bin = join(aux, 'bin');
+    await mkdir(bin);
+    const log = join(aux, 'calls.log');
+    await writeFile(join(bin, 'git'), `#!/bin/sh\necho "$@" >> "${log}"\n${script}\n`);
+    await chmod(join(bin, 'git'), 0o755);
+    const saved = process.env.PATH;
+    process.env.PATH = `${bin}:${saved}`;
+    return { log, restore: () => void (process.env.PATH = saved) };
+  }
+
+  it('does not run a clean filter, writes the skip entry, and lists no file', async () => {
+    const marker = join(aux, 'filter-ran');
+    const script = join(aux, 'clean.sh');
+    await writeFile(script, `#!/bin/sh\necho run >> "${marker}"\ncat\n`);
+    await chmod(script, 0o755);
+    await writeFile(join(dir, '.gitattributes'), '*.txt filter=evil\n');
+    git('add', '.gitattributes');
+    git('commit', '-q', '-m', 'attributes');
+    git('config', 'filter.evil.clean', script);
+    await writeFile(join(dir, 'base.txt'), 'baze\n'); // same size, so git must run the clean filter to compare
+    // Control: an unhardened status does run the clean filter on the modified file.
+    execFileSync('git', ['status', '--porcelain'], { cwd: dir, env: { ...process.env, GIT_CEILING_DIRECTORIES: tmpdir() } });
+    const controlRan = existsSync(marker);
+    await rm(marker, { force: true });
+    const r = await run(stopEvent(), [], KIRO_ENV);
+    expect(r.code).toBe(0);
+    expect(existsSync(marker)).toBe(false);
+    expect(controlRan).toBe(true);
+    await expectSkipEntry();
+    expect(await readJournal()).not.toContain('base.txt');
+  });
+
+  it.each([
+    ['diff.x.textconv', ['config', 'diff.x.textconv', 'cat']],
+    ['diff.x.command', ['config', 'diff.x.command', 'true']],
+    ['core.sshCommand', ['config', 'core.sshCommand', 'ssh -v']],
+    ['core.alternateRefsCommand', ['config', 'core.alternateRefsCommand', 'true']],
+    ['filter.Evil.clean (upper-case subsection)', ['config', 'filter.Evil.clean', 'cat']],
+    ['filter.x.process', ['config', 'filter.x.process', 'cat']],
+    ['include.path', ['config', 'include.path', '../extra.cfg']],
+    ['includeIf.<condition>.path', ['config', 'includeIf.gitdir:/tmp/.path', '../extra.cfg']],
+  ])('%s makes the configuration untrusted and appends the skip entry', async (_name, args) => {
+    git(...(args as string[]));
+    await writeFile(join(dir, 'changed.txt'), 'x');
+    const r = await run(stopEvent(), [], KIRO_ENV);
+    expect(r.code).toBe(0);
+    await expectSkipEntry();
+    expect(await readJournal()).not.toContain('changed.txt');
+  });
+
+  it('starts no further git process once the check found a key', async () => {
+    git('config', 'core.sshCommand', 'ssh');
+    await writeFile(join(dir, 'changed.txt'), 'x');
+    const seen: string[][] = [];
+    const code = await journalEntry(ctxWith(stopEvent()), journalFile(), async (args) => {
+      seen.push(args);
+      return '';
+    });
+    expect(code).toBe(0);
+    expect(seen).toEqual([]);
+    await expectSkipEntry();
+  });
+
+  it('keeps listing changed files and completed tasks for a configuration without those keys', async () => {
+    git('config', 'diff.x.binary', 'true');
+    git('config', 'core.autocrlf', 'false');
+    await writeFile(join(dir, 'changed.txt'), 'x');
+    await writeFile(join(dir, '.kiro', 'specs', 'demo', 'tasks.md'), '- [x] 1. First\n  - [ ] 1.1 Sub task\n- [ ] 2. Second\n');
+    await run(stopEvent(), [], KIRO_ENV);
+    const text = await readJournal();
+    expect(text).toContain('`changed.txt`');
+    expect(text).toContain('demo / 1 First');
+    expect(text).not.toContain(SKIP_LINE);
+  });
+
+  it('calls git status with --ignore-submodules=all, and a dirty submodule is not reported', async () => {
+    const sub = join(aux, 'sub');
+    await mkdir(sub);
+    const inSub = (...a: string[]): string => execFileSync('git', a, { cwd: sub, encoding: 'utf8' });
+    inSub('init', '-q');
+    inSub('config', 'user.name', 'Test');
+    inSub('config', 'user.email', 'test@example.invalid');
+    inSub('config', 'commit.gpgsign', 'false');
+    await writeFile(join(sub, 'f.txt'), 'f\n');
+    inSub('add', '-A');
+    inSub('commit', '-q', '-m', 'sub');
+    git('-c', 'protocol.file.allow=always', 'submodule', 'add', '-q', sub, 'vendor/sub');
+    git('commit', '-q', '-m', 'add submodule');
+    await writeFile(join(dir, 'vendor', 'sub', 'f.txt'), 'dirty\n');
+    await writeFile(join(dir, 'vendor', 'sub', 'untracked.txt'), 'u\n');
+    // Control: without the argument, git reports the submodule as modified.
+    expect(git('status', '--porcelain')).toContain('vendor/sub');
+
+    const seen: string[][] = [];
+    const code = await journalEntry(ctxWith(stopEvent()), journalFile(), async (args, cwd) => {
+      seen.push(args);
+      return runGit(args, cwd);
+    });
+    expect(code).toBe(0);
+    const status = seen.find((a) => a[0] === 'status');
+    expect(status).toEqual(['status', '--porcelain=v1', '-z', '--untracked-files=all', '--ignore-submodules=all']);
+    expect(existsSync(journalFile())).toBe(false);
+  });
+
+  it('writes the skip entry when the config check exits non-zero with output', async () => {
+    const fake = await fakeGit('echo "fatal: broken"; exit 2');
+    try {
+      expect((await run(stopEvent(), [], KIRO_ENV)).code).toBe(0);
+      await expectSkipEntry();
+      expect((await readFile(fake.log, 'utf8')).trim().split('\n')).toHaveLength(1);
+    } finally {
+      fake.restore();
+    }
+  });
+
+  it('writes the skip entry when the config check exits 1 with output', async () => {
+    const fake = await fakeGit('echo "core.sshcommand"; exit 1');
+    try {
+      expect((await run(stopEvent(), [], KIRO_ENV)).code).toBe(0);
+      await expectSkipEntry();
+    } finally {
+      fake.restore();
+    }
+  });
+
+  it('writes the skip entry when the config check hangs, and starts no second process', async () => {
+    const fake = await fakeGit('exec sleep 30');
+    try {
+      const t0 = Date.now();
+      expect((await run(stopEvent(), [], KIRO_ENV)).code).toBe(0);
+      expect(Date.now() - t0).toBeLessThan(6000);
+      await expectSkipEntry();
+      expect((await readFile(fake.log, 'utf8')).trim().split('\n')).toHaveLength(1);
+    } finally {
+      fake.restore();
+    }
+  }, 15000);
+
+  it('writes the skip entry for a failing injected check, including a spawn error other than ENOENT', async () => {
+    const boom = [
+      new GitConfigCheckError('x', 'exit'),
+      new GitConfigCheckError('x', 'timeout'),
+      new GitConfigCheckError('x', 'overflow'),
+      new GitConfigCheckError('x', 'spawn', 'EACCES'),
+      new Error('unexpected'),
+    ];
+    for (const err of boom) {
+      await rm(join(dir, 'docs'), { recursive: true, force: true });
+      const code = await journalEntry(ctxWith(stopEvent()), journalFile(), async () => '', async () => {
+        throw err;
+      });
+      expect(code).toBe(0);
+      await expectSkipEntry();
+    }
+  });
+
+  it('appends nothing when git is not found (ENOENT), real and injected', async () => {
+    await writeFile(join(dir, 'changed.txt'), 'x');
+    const empty = join(aux, 'empty');
+    await mkdir(empty);
+    const saved = process.env.PATH;
+    process.env.PATH = empty;
+    try {
+      expect((await run(stopEvent(), [], KIRO_ENV)).code).toBe(0);
+    } finally {
+      process.env.PATH = saved;
+    }
+    expect(existsSync(journalFile())).toBe(false);
+    const code = await journalEntry(ctxWith(stopEvent()), journalFile(), async () => '', async () => {
+      throw new GitConfigCheckError('spawn git ENOENT', 'spawn', 'ENOENT');
+    });
+    expect(code).toBe(0);
+    expect(existsSync(journalFile())).toBe(false);
+  });
+
+  it('appends nothing and starts no git when no .git exists up the tree', async () => {
+    await rm(join(dir, '.git'), { recursive: true, force: true });
+    const fake = await fakeGit('exit 0');
+    try {
+      expect((await run(stopEvent(), [], KIRO_ENV)).code).toBe(0);
+      expect(existsSync(fake.log)).toBe(false);
+      expect(existsSync(journalFile())).toBe(false);
+    } finally {
+      fake.restore();
+    }
+  });
+
+  it('appends nothing when a git call after a clean listing fails', async () => {
+    await writeFile(join(dir, 'changed.txt'), 'x');
+    const code = await journalEntry(
+      ctxWith(stopEvent()),
+      journalFile(),
+      async () => {
+        throw new Error('git status failed');
+      },
+      async () => [],
+    );
+    expect(code).toBe(0);
+    expect(existsSync(journalFile())).toBe(false);
+  });
+
+  it('appends nothing for an unresolvable event cwd, even with a bad config', async () => {
+    git('config', 'core.sshCommand', 'ssh');
+    const code = await journalEntry(ctxWith(stopEvent({ cwd: join(aux, 'missing') })), journalFile());
+    expect(code).toBe(0);
+    expect(existsSync(journalFile())).toBe(false);
+  });
+
+  it('appends one entry per Stop event and never writes the environment or the raw event', async () => {
+    git('config', 'core.sshCommand', 'ssh');
+    await run(stopEvent({ secret_note: 'RAW-EVENT-MARKER' }), [], { ...KIRO_ENV, API_TOKEN: 'abcdefgh12345678' });
+    await expectSkipEntry();
+    const text = await readJournal();
+    expect(text).not.toContain('RAW-EVENT-MARKER');
+    expect(text).not.toContain('abcdefgh12345678');
+  });
+
+  it('keeps earlier journal bytes unchanged when the skip entry is appended', async () => {
+    await mkdir(join(dir, 'docs'));
+    await writeFile(journalFile(), '# Kiro Journal\n\n## old\n\n- keep\n\n');
+    git('config', 'core.sshCommand', 'ssh');
+    await run(stopEvent(), [], KIRO_ENV);
+    const text = await readJournal();
+    expect(text.startsWith('# Kiro Journal\n\n## old\n\n- keep\n\n## 2026-12-02')).toBe(true);
+    expect(text).toContain(SKIP_LINE);
   });
 });

@@ -24,3 +24,15 @@
 - **Spec / task completed:** orbit-scene / 15 Final checkpoint - Ensure all tests pass
 - **Files changed since last commit:** `.kiro/specs/orbit-scene/design.md`, `.kiro/specs/orbit-scene/tasks.md`, `.kiro/specs/orbit-scene/tasks.meta.json`, `packages/web/src/app.ts`, `packages/web/src/scene/layout.ts`, `packages/web/src/scene/rings.test.ts`, `packages/web/src/scene/scene.ts`, `packages/web/src/scene/shapes.test.ts`, `packages/web/src/scene/shapes.ts`, `packages/web/src/table/table.test.ts`, `packages/web/src/table/table.ts`, `packages/web/styles/a11y.css`, `packages/web/styles/layout.css`, `packages/web/styles/motion.css`, `packages/web/src/scene/label-size.test.ts`, `packages/web/src/scene/layout.extended.property.test.ts`, `packages/web/src/scene/planet-arc.test.ts`, `packages/web/src/scene/scanline.test.ts`, `packages/web/src/scene/scanline.ts`, `packages/web/src/scene/stars.test.ts` (+1 more)
 
+## 2026-12-02T16:15:51.318Z — kiro-cli
+
+- **Session:** sess_d2a
+- **Spec / task completed:** unknown
+- **Files changed since last commit:** `.kiro/specs/mcp-gate/design.md`, `.kiro/specs/mcp-gate/requirements.md`, `.kiro/specs/mcp-gate/tasks.md`
+
+## 2026-12-02T16:24:03.763Z — kiro-cli
+
+- **Session:** cli_0c06
+- **Spec / task completed:** mcp-gate / 8.5 Complete the git hardening (second security review)
+- **Files changed since last commit:** `.kiro/specs/mcp-gate/design.md`, `.kiro/specs/mcp-gate/requirements.md`, `.kiro/specs/mcp-gate/tasks.md`, `packages/gate/src/git.test.ts`, `packages/gate/src/git.ts`, `packages/gate/src/journal.test.ts`, `packages/gate/src/journal.ts`
+

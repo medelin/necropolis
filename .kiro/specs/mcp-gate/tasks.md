@@ -209,6 +209,20 @@ The hook contract was verified by an external probe on 2 December 2026 (task 1, 
     - Tests in `git.test.ts` (hardening arguments and environment, hanging fake git killed on timeout) and `journal.test.ts` (sibling temp repo, `/`, `..` escape, escaping symlink start no git; a `core.fsmonitor` marker script does not run in the trusted workspace; hanging git still exits 0). The existing fixture-event test changed: a redacted, nonexistent event `cwd` now skips git instead of falling back to `ctx.cwd`.
     - _Requirements: 9.6, 9.9, 9.11_
 
+  - [x] 8.5 Complete the git hardening (second security review)
+    - In `packages/gate/src/git.ts` add `runGitResult(args, opts)`, which shares the spawn, environment, time limit and output cap of `runGit` and resolves with `{ code, stdout }` for any exit code of the child (it still rejects on a spawn error, a timeout or an output overflow). Implement `runGit` on top of it with unchanged behaviour for existing callers.
+    - Add `untrustedGitConfigKeys(cwd)`, `isGitConfigTrusted(cwd)` and `hasGitDir(root)` to `git.ts`. The config listing runs `git config --local --name-only --get-regexp` with the deny pattern of Requirement 9.12 (clean/smudge/process filters, `diff.<name>.textconv` and `.command`, `core.sshCommand`, `core.alternateRefsCommand`, `include.path`, `includeIf.<condition>.path`) through the hardened helper, and every returned key is re-checked in code with a case-insensitive match. Exit code 1 with empty output means no key. Any other exit code, exit 1 with output, a timeout or an output overflow makes the configuration untrusted. `hasGitDir` finds a `.git` file or directory in the trusted root or a parent by file-system lookup, without starting git.
+    - In `packages/gate/src/journal.ts` run the config check before any `git status` or `git show`, and add `--ignore-submodules=all` to the `git status` arguments. When the configuration is untrusted (including a failing or timed-out check), start no further git process, leave out the changed-file and task fields, and append one entry with the date and time, the Surface, the session id and the line "Git information skipped: the repository configuration is not trusted." (Requirement 9.16). A git executable that cannot be started (ENOENT), no `.git` anywhere up the tree, an unresolvable `cwd`, and a git call that fails after a clean listing all append nothing. Keep: append-only, at most one entry per `Stop` event, no environment value and no raw event in the Journal, and always exit 0.
+    - Tests in `git.test.ts` and `journal.test.ts`, using temporary directories only (no network, no write outside the temporary directory):
+      - a `filter.<name>.clean` command plus a `.gitattributes` rule on a modified file: the marker file the filter would create is absent, and the entry with the skip line is written
+      - `diff.x.textconv`, `core.sshCommand`, an upper-case key variant (for example `filter.Evil.clean`), and `include.path` each make the configuration untrusted and append the skip entry
+      - a submodule with changes: `git status` is invoked with `--ignore-submodules=all` (assert the argument vector through the injectable runner)
+      - a config check that fails (non-zero exit with output) or times out (hanging fake git, killed) leads to the skip entry and exit 0
+      - ENOENT (git not found) and a directory with no `.git` up the tree append nothing and create no Journal
+      - a clean configuration still lists changed files and completed tasks as before, and `runGit` callers behave as before
+    - Final verification: `npm test`, `npm run build` and `npx tsc --noEmit` pass in every workspace package (`packages/core`, `packages/gate`, `packages/mcp`, `packages/web`).
+    - _Requirements: 9.6, 9.9, 9.11, 9.12, 9.13, 9.14, 9.15, 9.16_
+
 - [x] 9. Checkpoint - Ensure all tests pass
   - Ensure all tests pass, ask the user if questions arise.
 
@@ -256,10 +270,11 @@ The hook contract was verified by an external probe on 2 December 2026 (task 1, 
     { "id": 9, "tasks": ["8.1"] },
     { "id": 10, "tasks": ["8.2"] },
     { "id": 11, "tasks": ["8.3"] },
-    { "id": 12, "tasks": ["9"] },
-    { "id": 13, "tasks": ["10.1"] },
-    { "id": 14, "tasks": ["10.2"] },
-    { "id": 15, "tasks": ["11"] }
+    { "id": 12, "tasks": ["8.5"] },
+    { "id": 13, "tasks": ["9"] },
+    { "id": 14, "tasks": ["10.1"] },
+    { "id": 15, "tasks": ["10.2"] },
+    { "id": 16, "tasks": ["11"] }
   ]
 }
 ```
