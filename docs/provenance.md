@@ -48,6 +48,28 @@ stated here. Each session also updated `.kiro/specs/core-analysis/tasks.md` and 
 | 20 | 2026-12-01 | kiro-cli (reconstructed) | assistant | Task 12: checkpoint (tests) | `tasks.md` status only | `4eb2b0e` |
 | 21 | 2026-12-01 | kiro-cli (reconstructed) | assistant | Task 13, incomplete: session stopped when the monthly credit limit was reached | `scripts/capture-fixtures.ts`, re-captured real registry responses in `fixtures/`, test adjustments; sub-tasks 13.1–13.4 left unchecked | `52d30f4` |
 
+### Sessions of 2 December 2026
+
+Recorded on the day. Credits are the difference of the `kiroween26` bonus-credit counter
+(`kiro-cli chat --no-interactive "/usage"`) read before and after each session; the counter stood
+at 0.00 before session 22 and at 64.87 after session 31. Trusted tools in every session:
+`fs_read,fs_write,execute_bash,grep,glob,code`. After each code session the assistant ran
+`npx vitest run` and `npx tsc --noEmit` in `packages/core` itself. The specs `orbit-scene` and
+`mcp-gate` are drafts awaiting the owner's acceptance; none of their tasks has been executed.
+
+| # | Surface | Started by | Prompt (summary) | Files produced | Credits used | Outcome / commit |
+|---|---|---|---|---|---|---|
+| 22 | kiro-cli 3.8.1, V3, `--no-interactive --mode spec`, model `auto` | assistant | Task 13 of `core-analysis` (13.1–13.4), finishing the session cut off on 1 Dec: verify capture script, two sample manifests, full-round fixture acceptance test | `fixtures/sample-requirements.txt`, `fixtures/sample-package.json`, 56 added fixture files, `audit.fixture.test.ts` rewritten, `scripts/capture-fixtures.ts` (incremental mode), fix in `sources/npm.ts` (repository shorthand) | 15.25 | 172 tests pass, `tsc` clean; `70a7c9e` |
+| 23 | kiro-cli 3.8.1, V3, `--no-interactive --mode spec`, model `auto` | assistant | Task 14: final checkpoint | `tasks.md` status only | 0.67 | 172 tests pass; `0064070` |
+| 24 | kiro-cli 3.8.1, V3, `--no-interactive --mode spec`, model `auto` | assistant | new Feature Spec `orbit-scene` (Design-First): design phase from a scope brief based on the project plan | `.kiro/specs/orbit-scene/design.md` | 2.73 | draft |
+| 25 | kiro-cli 3.8.1, V3, `--no-interactive --mode spec`, model `auto` | assistant | security fix requested after a review of the pushed code: validate registry-supplied URLs (http/https only), percent-encode URLs in Markdown links; add Requirement 10 and task 15 | `sources/safe-url.ts` + tests, edits to `npm.ts`, `pypi.ts`, `osv.ts`, `successors/lookup.ts`, `report/markdown.ts`, spec files | 11.75 | 214 tests pass; `8d79ce9`. Side effect reported by Kiro: `git+https://`/`git://` npm repository URLs are now dropped |
+| 26 | kiro-cli 3.8.1, V3, spec mode, `--resume-id` | assistant | `orbit-scene`: requirements phase derived from the design, plus link-safety and text-not-HTML requirements | `.kiro/specs/orbit-scene/requirements.md`, design.md edits | 3.81 | draft |
+| 27 | kiro-cli 3.8.1, V3, spec mode, `--resume-id` | assistant | `orbit-scene`: tasks phase (14 entries; none executed) | `.kiro/specs/orbit-scene/tasks.md`, design.md edits | 10.16 | draft; `e128e0e` |
+| 28 | kiro-cli 3.8.1, V3, `--no-interactive --mode spec`, model `auto` | assistant | new Feature Spec `mcp-gate` (Requirements-First): requirements phase from a scope brief | `.kiro/specs/mcp-gate/requirements.md` | 3.30 | draft |
+| 29 | kiro-cli 3.8.1, V3, spec mode, `--resume-id` | assistant | `mcp-gate`: design phase | `.kiro/specs/mcp-gate/design.md` | 9.32 | draft |
+| 30 | kiro-cli 3.8.1, V3, spec mode, `--resume-id` | assistant | `mcp-gate`: tasks phase (11 entries; none executed) | `.kiro/specs/mcp-gate/tasks.md` | 4.10 | draft; `9ef792f` |
+| 31 | kiro-cli 3.8.1, V3, `--no-interactive --mode spec`, model `auto` | assistant | second security fix from the same review: Markdown-injection gaps in `report/markdown.ts` (backslash, backticks, lone CR, control characters); criterion 10.10 and task 16 | `report/markdown.ts` + tests, spec files | 3.78 | 238 tests pass; `c66cea4` |
+
 ## Files written outside Kiro
 
 | File | Written by | Why not in Kiro |
