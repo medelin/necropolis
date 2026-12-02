@@ -18,3 +18,9 @@
 - **Spec / task completed:** mcp-gate / 8.4 Harden git use in the `report-on-stop` hook (security fix); mcp-gate / 10 MCP server (droppable; delete this task and `packages/mcp` without affecting tas…; mcp-gate / 11 Final checkpoint - Ensure all tests pass
 - **Files changed since last commit:** `.kiro/specs/mcp-gate/design.md`, `.kiro/specs/mcp-gate/requirements.md`, `.kiro/specs/mcp-gate/tasks.md`, `packages/gate/src/journal.test.ts`, `packages/gate/src/journal.ts`, `packages/gate/src/git.test.ts`, `packages/gate/src/git.ts`
 
+## 2026-12-02T16:10:53.701Z — kiro-cli
+
+- **Session:** sess_808
+- **Spec / task completed:** orbit-scene / 15 Final checkpoint - Ensure all tests pass
+- **Files changed since last commit:** `.kiro/specs/orbit-scene/design.md`, `.kiro/specs/orbit-scene/tasks.md`, `.kiro/specs/orbit-scene/tasks.meta.json`, `packages/web/src/app.ts`, `packages/web/src/scene/layout.ts`, `packages/web/src/scene/rings.test.ts`, `packages/web/src/scene/scene.ts`, `packages/web/src/scene/shapes.test.ts`, `packages/web/src/scene/shapes.ts`, `packages/web/src/table/table.test.ts`, `packages/web/src/table/table.ts`, `packages/web/styles/a11y.css`, `packages/web/styles/layout.css`, `packages/web/styles/motion.css`, `packages/web/src/scene/label-size.test.ts`, `packages/web/src/scene/layout.extended.property.test.ts`, `packages/web/src/scene/planet-arc.test.ts`, `packages/web/src/scene/scanline.test.ts`, `packages/web/src/scene/scanline.ts`, `packages/web/src/scene/stars.test.ts` (+1 more)
+

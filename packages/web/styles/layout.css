@@ -76,6 +76,16 @@
 }
 
 /* Package name in the Manifest: a button that opens the Ship's log, styled as a link. */
+.sort-button {
+  background: none;
+  border: 0;
+  padding: 0;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+  text-align: left;
+}
+
 .name-button {
   background: none;
   border: 0;

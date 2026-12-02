@@ -310,6 +310,46 @@
         "chatSessionId": "sess_a1597083-220f-4d0e-ac14-7a10dc4b81f1",
         "timestamp": 1796223668123
       }
+    ],
+    "14.1 Add sortable Manifest columns": [
+      {
+        "executionId": "aef95eed-7d26-40dc-abfd-a9e8c15a2780",
+        "chatSessionId": "sess_8083f4e5-7b2e-4147-aebb-2f70e0a021dd",
+        "timestamp": 1796227111380
+      }
+    ],
+    "14.2 Add the three star layers": [
+      {
+        "executionId": "aef95eed-7d26-40dc-abfd-a9e8c15a2780",
+        "chatSessionId": "sess_8083f4e5-7b2e-4147-aebb-2f70e0a021dd",
+        "timestamp": 1796227206841
+      }
+    ],
+    "14.3 Add the scan-line animation": [
+      {
+        "executionId": "aef95eed-7d26-40dc-abfd-a9e8c15a2780",
+        "chatSessionId": "sess_8083f4e5-7b2e-4147-aebb-2f70e0a021dd",
+        "timestamp": 1796227269606
+      }
+    ],
+    "14.4 Extend the layout property tests": [
+      {
+        "executionId": "aef95eed-7d26-40dc-abfd-a9e8c15a2780",
+        "chatSessionId": "sess_8083f4e5-7b2e-4147-aebb-2f70e0a021dd",
+        "timestamp": 1796227380506
+      }
+    ],
+    "15. Final checkpoint - Ensure all tests pass": [
+      {
+        "executionId": "aef95eed-7d26-40dc-abfd-a9e8c15a2780",
+        "chatSessionId": "sess_8083f4e5-7b2e-4147-aebb-2f70e0a021dd",
+        "timestamp": 1796227712571
+      },
+      {
+        "executionId": "aef95eed-7d26-40dc-abfd-a9e8c15a2780",
+        "chatSessionId": "sess_8083f4e5-7b2e-4147-aebb-2f70e0a021dd",
+        "timestamp": 1796227844111
+      }
     ]
   }
 }

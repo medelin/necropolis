@@ -356,24 +356,24 @@ Conventions for every task:
     - **Validates: Requirements 19.1–19.19**
 
 - [ ] 14. Optional extras
-  - [ ]* 14.1 Add sortable Manifest columns
+  - [x]* 14.1 Add sortable Manifest columns
     - `src/table/table.ts`: clicking a header sorts by that column using `sortRows`, with `aria-sort`; rows are never added, removed or altered, and the default order stays the Scene order
     - Add a unit test next to it that checks the row multiset is unchanged for every column
     - _Requirements: 5.9_
 
-  - [ ]* 14.2 Add the three star layers
+  - [x]* 14.2 Add the three star layers
     - `src/scene/stars.ts`: three deterministic star layers from a fixed seed behind the scene, with a 120 s CSS cycle that stops with the Motion toggle; test that the same seed gives the same positions
     - _Requirements: 7.15, 14.7_
 
-  - [ ]* 14.3 Add the scan-line animation
+  - [x]* 14.3 Add the scan-line animation
     - A 2.5 s scan line that plays once after a scan and is skipped while motion is off; test that it is absent under reduced motion
     - _Requirements: 14.6_
 
-  - [ ]* 14.4 Extend the layout property tests
+  - [x]* 14.4 Extend the layout property tests
     - File `packages/web/src/scene/layout.extended.property.test.ts`: 150 packages in a single band for each state, bands above and below the 60-object limit, every object of every band inside the 1280 px and 390 px viewports, and identical positions for permuted input order
     - _Requirements: 9.3, 9.4, 9.5, 9.7, 10.1, 10.2_
 
-- [ ] 15. Final checkpoint - Ensure all tests pass
+- [x] 15. Final checkpoint - Ensure all tests pass
   - Run `npm test` and `npm run build`. Ensure all tests pass, ask the user if questions arise.
 
 ## Notes

@@ -7,11 +7,13 @@ import { EXPLAINER_ID, buildExplainer } from './explainer';
 import { readManifestInput } from './input';
 import { copyReport } from './report';
 import { createMotionControl } from './motion';
+import { playScanLine } from './scene/scanline';
 import { SAMPLE_CAPTURED_AT, liveDeps } from './modes';
 import { runSample } from './sample';
 import { mountSoundToggle } from './sound';
 import { openShipsLog } from './shipslog';
 import { buildScene } from './scene/scene';
+import { labelScaleFor } from './scene/layout';
 import type { LayoutVariant } from './scene/layout';
 import { createSummaryRegion } from './summary';
 import { renderTable } from './table/table';
@@ -91,14 +93,30 @@ export function mountApp(root: HTMLElement, options: AppOptions = {}): AppHandle
       ? window.matchMedia('(max-width: 640px)')
       : undefined;
   let shown: AuditResult | undefined;
+  let renderedScale = 1;
 
   function variant(): LayoutVariant {
     return narrowQuery?.matches ? 'narrow' : 'wide';
   }
 
-  function renderScene(): void {
-    if (shown) sceneHost.replaceChildren(buildScene(shown, variant(), openShipsLog));
+  /** Rendered width of the scene in CSS px; the window width when the scene is hidden or not laid out. */
+  function containerWidth(): number {
+    return sceneHost.clientWidth || window.innerWidth;
   }
+
+  function renderScene(): void {
+    if (!shown) return;
+    const v = variant();
+    // Label size follows the rendered scale, so labels stay at 13 CSS px or more (Requirement 7.14).
+    const k = labelScaleFor(containerWidth(), v);
+    renderedScale = k;
+    sceneHost.replaceChildren(buildScene(shown, v, openShipsLog, k));
+  }
+
+  // Re-render from the same result when a resize changes the label factor; no new audit.
+  window.addEventListener('resize', () => {
+    if (shown && labelScaleFor(containerWidth(), variant()) !== renderedScale) renderScene();
+  });
 
   // Re-render the scene from the same result when the viewport class changes; no new audit.
   narrowQuery?.addEventListener?.('change', renderScene);
@@ -109,8 +127,10 @@ export function mountApp(root: HTMLElement, options: AppOptions = {}): AppHandle
     reportStatus.textContent = '';
     warnings.replaceChildren(...result.warnings.map((w) => el('li', {}, w)));
     summary.update(result);
+    sceneView.replaceChildren(sceneHost); // attached first, so the render can read the container width
     renderScene();
-    sceneView.replaceChildren(sceneHost);
+    const sceneSvg = sceneHost.querySelector('svg');
+    if (sceneSvg) playScanLine(sceneSvg, root.ownerDocument);
     manifestView.replaceChildren(renderTable(result, openShipsLog));
   }
 

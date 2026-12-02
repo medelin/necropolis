@@ -31,7 +31,7 @@ function pkg(state: (typeof STATES)[number], advisoryCount: number): ScoredPacka
 }
 
 function ship(p: ScoredPackage, scale: 1 | 0.57): SVGGElement {
-  const obj: SceneObject = { pkg: p, bandId: 'formation', x: 0, y: 0, scale, labelChars: 17, labelLines: 3, labelTop: 34 };
+  const obj: SceneObject = { pkg: p, bandId: 'formation', x: 0, y: 0, scale, labelChars: 17, labelLines: 3, labelTop: 34, labelScale: 1 };
   return buildShip(p, obj);
 }
 

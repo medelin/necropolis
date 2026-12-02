@@ -3,7 +3,7 @@
 import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import type { AuditResult, ScoredPackage } from '@necropolis/core';
-import { COLUMNS, renderTable } from './table';
+import { COLUMNS, renderTable, sortRows, type ManifestRow } from './table';
 import { FIXED_URLS, expectLinkOutcome, hostileUrl } from '../test-gen-links';
 import { HOSTILE_PAYLOADS, hostileText } from '../test-gen-inert';
 
@@ -109,6 +109,86 @@ describe('Manifest table: hostile data', () => {
         expect(cell.children.length).toBeLessThanOrEqual(1);
       }),
       { numRuns: 100 },
+    );
+  });
+});
+
+describe('Manifest table: sorting', () => {
+  // **Validates: Requirements 5.9**
+  const packages = [
+    pkg('delta', { state: 'wreck', advisoryCount: 0 }),
+    pkg('alpha', { contaminated: true, advisoryCount: 4 }, { name: 'pytest', source_url: 'https://example.org/s' }),
+    pkg('charlie', { state: 'adrift', advisoryCount: 10 }),
+    pkg('bravo', { state: 'unknown', advisoryCount: 2 }),
+  ];
+  const rowKey = (tr: Element) => tr.outerHTML;
+  const names = (t: HTMLElement) =>
+    Array.from(t.querySelectorAll('tbody tr')).map((tr) => tr.getAttribute('data-package'));
+
+  it('keeps the row multiset unchanged for every column and direction', () => {
+    const t = renderTable(resultOf(packages));
+    const before = Array.from(t.querySelectorAll('tbody tr')).map(rowKey).sort();
+    const buttons = Array.from(t.querySelectorAll<HTMLButtonElement>('thead button'));
+    expect(buttons.length).toBe(COLUMNS.length);
+    for (const b of buttons) {
+      for (let click = 0; click < 3; click++) {
+        b.click();
+        const after = Array.from(t.querySelectorAll('tbody tr')).map(rowKey).sort();
+        expect(after).toEqual(before);
+      }
+    }
+  });
+
+  it('sets aria-sort, cycles asc, desc, Scene order, and sorts numerically', () => {
+    const t = renderTable(resultOf(packages));
+    const scene = names(t);
+    const th = (i: number) => t.querySelectorAll('thead th')[i]!;
+    const click = (i: number) => t.querySelectorAll<HTMLButtonElement>('thead button')[i]!.click();
+    click(6);
+    expect(th(6).getAttribute('aria-sort')).toBe('ascending');
+    expect(names(t)).toEqual(['delta', 'bravo', 'alpha', 'charlie']);
+    click(6);
+    expect(th(6).getAttribute('aria-sort')).toBe('descending');
+    expect(names(t)).toEqual(['charlie', 'alpha', 'bravo', 'delta']);
+    click(1);
+    expect(th(6).hasAttribute('aria-sort')).toBe(false);
+    expect(th(1).getAttribute('aria-sort')).toBe('ascending');
+    click(1);
+    click(1);
+    expect(t.querySelector('[aria-sort]')).toBeNull();
+    expect(names(t)).toEqual(scene);
+  });
+
+  it('keeps the Scene order by default and sorts rows without successor last', () => {
+    const t = renderTable(resultOf(packages));
+    expect(names(t)[0]).toBe('alpha');
+    const rows: ManifestRow[] = [
+      { name: 'a', ecosystem: 'npm', pinnedVersion: '—', state: 'alive', lastRelease: 'no signal', signals: '—', advisories: 0 },
+      { name: 'b', ecosystem: 'npm', pinnedVersion: '—', state: 'alive', lastRelease: 'no signal', signals: '—', advisories: 0, successor: { name: 'z', source_url: 'https://example.org' } },
+    ];
+    expect(sortRows(rows, 'successor', 'desc').map((r) => r.name)).toEqual(['b', 'a']);
+    expect(sortRows(rows, 'successor').map((r) => r.name)).toEqual(['b', 'a']);
+  });
+
+  it('sortRows returns a permutation of its input for any key', () => {
+    const keys: (keyof ManifestRow)[] = ['name', 'ecosystem', 'pinnedVersion', 'state', 'lastRelease', 'signals', 'advisories', 'successor'];
+    fc.assert(
+      fc.property(
+        fc.array(fc.record({ name: hostileText, advisories: fc.nat(20) }), { maxLength: 20 }),
+        fc.constantFrom(...keys),
+        fc.constantFrom('asc' as const, 'desc' as const),
+        (items, key, dir) => {
+          const rows: ManifestRow[] = items.map((i) => ({
+            name: i.name, ecosystem: 'pypi', pinnedVersion: '1', state: 'alive',
+            lastRelease: 'no signal', signals: '—', advisories: i.advisories,
+          }));
+          const out = sortRows(rows, key, dir);
+          expect(out.length).toBe(rows.length);
+          expect([...out].sort((a, b) => rows.indexOf(a) - rows.indexOf(b))).toEqual(rows);
+          for (const r of out) expect(rows.includes(r)).toBe(true);
+        },
+      ),
+      { numRuns: 50 },
     );
   });
 });

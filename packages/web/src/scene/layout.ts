@@ -33,12 +33,19 @@ export interface SceneObject {
    * ring included) plus `LABEL_GAP_Y`. Shared by the whole band, so labels of a row line up.
    */
   labelTop: number;
+  /**
+   * Label size factor: labels are drawn at `13 * labelScale` units and every label metric scales with
+   * it, so a scene shown below its 1600-unit width still renders labels at 13 CSS px or more.
+   */
+  labelScale: number;
 }
 
 export interface LayoutResult {
   width: number;
   height: number;
   bands: BandModel[];
+  /** Label size factor the layout was computed for (1 = 13-unit labels). */
+  labelScale: number;
 }
 
 const BAND_ORDER: Array<{ id: BandModel['id']; label: string; state: State }> = [
@@ -70,8 +77,49 @@ export const LABEL_GAP = 8;
 export const LABEL_MAX_CHARS = 17;
 /** Column pitch that shows every label line in full. */
 export const FULL_LABEL_PITCH = LABEL_MAX_CHARS * LABEL_CHAR_WIDTH + LABEL_GAP;
+/** Column pitch that shows every label line in full at label factor `k`. */
+const fullPitchFor = (k: number): number => FULL_LABEL_PITCH * k;
 /** Smallest row pitch at which the name, release and advisory lines (15 units apart) stay clear of the next row. */
 export const LABEL_LINES_MIN_PITCH = 60;
+/**
+ * Largest label factor in use. The wide scene is 1600 units wide; at 1280 px it renders at 0.8, so a
+ * factor of 1600 / 1280 keeps the smallest label at 13 CSS px from 1280 px up (Requirement 7.14).
+ */
+export const MAX_LABEL_SCALE = 1.25;
+/** Width of the wide ViewBox (Requirement 7.1). */
+export const WIDE_WIDTH = 1600;
+
+/**
+ * Label factor for a scene rendered at `containerWidth` CSS px: the inverse of the render scale
+ * (container width / ViewBox width), rounded up to 0.05 so the rendered size never drops under 13 px,
+ * and at least 1. Only the wide variant scales; 0, NaN or an unknown width gives 1.
+ */
+export function labelScaleFor(containerWidth: number, variant: LayoutVariant): number {
+  if (variant !== 'wide' || !Number.isFinite(containerWidth) || containerWidth <= 0) return 1;
+  const k = Math.ceil((WIDE_WIDTH / containerWidth) * 20 - 1e-9) / 20;
+  return Math.min(MAX_LABEL_SCALE, Math.max(1, k));
+}
+
+// --- Planet arc ---------------------------------------------------------------------------------
+/** Control-point rise of the planet arc; the curve peaks at half of it (quadratic curve). */
+export const PLANET_RISE = 140;
+/** Height of the curve's top above the bottom edge. */
+export const PLANET_PEAK = PLANET_RISE / 2;
+/** Clear space kept between the lowest band and the highest point of the arc (stroke and glow included). */
+export const PLANET_CLEARANCE = 8;
+
+/** Path data of the planet arc for a scene of `width` by `height` units. */
+export function planetArcPath(width: number, height: number): string {
+  return `M ${-width * 0.1} ${height} Q ${width / 2} ${height - PLANET_RISE} ${width * 1.1} ${height} Z`;
+}
+
+/** Height (y) of the arc's upper edge at horizontal position `x`; `height` outside the arc. */
+export function planetArcY(width: number, height: number, x: number): number {
+  const t = (x / width + 0.1) / 1.2; // x(t) is linear in t for this curve
+  if (t <= 0 || t >= 1) return height;
+  return height - 2 * PLANET_RISE * t * (1 - t);
+}
+
 /** Safety margin kept between a slot centre and the band region edge, and between slots. */
 const EDGE_MARGIN = 4;
 
@@ -145,7 +193,7 @@ export interface Extent {
  * plate), hit area, the largest contamination ring and the advisory badge. The label block is not
  * part of it; it starts below `extent.bottom` (see `LABEL_GAP_Y`).
  */
-export function objectExtent(pkg: ScoredPackage, scale: 1 | 0.57): Extent {
+export function objectExtent(pkg: ScoredPackage, scale: 1 | 0.57, labelScale = 1): Extent {
   const s = scale;
   const hit = Math.max(BASE_SIZE * s, MIN_HIT_AREA) / 2;
   // Art lives in a box of x -34..26, y -39..11 (at scale 1): engine glow, buoy glow, rotated hull.
@@ -166,7 +214,7 @@ export function objectExtent(pkg: ScoredPackage, scale: 1 | 0.57): Extent {
     }
     const bx = BADGE_OFFSET * s;
     const by = cy - 28 * s;
-    const br = BADGE_RADIUS + STROKE_PAD;
+    const br = BADGE_RADIUS * labelScale + STROKE_PAD;
     e.left = Math.min(e.left, bx - br);
     e.right = Math.max(e.right, bx + br);
     e.top = Math.min(e.top, by - br);
@@ -187,8 +235,8 @@ export const BAND_PAD_TOP = 16;
 export const BAND_PAD_BOTTOM = 8;
 /** Space above the first band, inside the viewBox. */
 export const SCENE_PAD_TOP = 8;
-/** Space below the last band. */
-const SCENE_PAD_BOTTOM = 6;
+/** Space below the last band: the planet arc's peak plus its clearance, so no band touches the arc. */
+export const SCENE_PAD_BOTTOM = PLANET_PEAK + PLANET_CLEARANCE;
 /** Smallest height of a band that holds objects, and of an empty band (label and counter only). */
 const MIN_BAND = 110;
 const MIN_EMPTY_BAND = 60;
@@ -213,7 +261,7 @@ interface BandPlan {
   need: number; // smallest band height
 }
 
-function planBand(pkgs: ScoredPackage[], width: number, full: boolean): BandPlan {
+function planBand(pkgs: ScoredPackage[], width: number, full: boolean, k: number): BandPlan {
   const n = pkgs.length;
   const scale: 1 | 0.57 = n > SHRINK_THRESHOLD ? 0.57 : 1;
   if (n === 0) {
@@ -223,24 +271,24 @@ function planBand(pkgs: ScoredPackage[], width: number, full: boolean): BandPlan
   let down = 0;
   let halfWidth = 0;
   for (const p of pkgs) {
-    const e = objectExtent(p, scale);
+    const e = objectExtent(p, scale, k);
     up = Math.max(up, -e.top);
     down = Math.max(down, e.bottom);
     halfWidth = Math.max(halfWidth, -e.left, e.right);
   }
   // A column is wide enough for the widest extent (largest ring) plus jitter, so neighbours never touch.
   const pitch = Math.max(slotHalfExtent(scale) * 2, 2 * halfWidth + 2 * JITTER_MAX + 2);
-  const colsMax = Math.max(1, Math.floor(width / (scale === 1 && full ? FULL_LABEL_PITCH : pitch)));
+  const colsMax = Math.max(1, Math.floor(width / (scale === 1 && full ? fullPitchFor(k) : pitch)));
   const cols = Math.min(colsMax, n);
   const rows = Math.ceil(n / cols);
-  const colPitch = Math.min(Math.max(pitch, FULL_LABEL_PITCH), width / cols);
-  const labelChars = Math.max(0, Math.floor((colPitch - LABEL_GAP) / LABEL_CHAR_WIDTH));
+  const colPitch = Math.min(Math.max(pitch, fullPitchFor(k)), width / cols);
+  const labelChars = Math.max(0, Math.floor((colPitch - LABEL_GAP * k) / (LABEL_CHAR_WIDTH * k)));
   const labelLines: 1 | 3 = scale === 1 && full ? 3 : 1;
   const compact = scale < 1;
   const lineCount = labelLines === 3 ? (pkgs.some((p) => p.contaminated) ? 3 : 2) : 1;
-  const block = compact ? 0 : LABEL_GAP_Y + lineCount * LABEL_LINE_STEP;
+  const block = compact ? 0 : LABEL_GAP_Y + lineCount * LABEL_LINE_STEP * k;
   const rowMin = up + down + block + ROW_GAP;
-  const tail = compact ? LABEL_GAP_Y + 3 * LABEL_LINE_STEP : 0;
+  const tail = compact ? LABEL_GAP_Y + 3 * LABEL_LINE_STEP * k : 0;
   const need = Math.max(MIN_BAND, BAND_PAD_TOP + rows * rowMin + tail + BAND_PAD_BOTTOM);
   return { scale, cols, rows, colPitch, labelChars, labelLines, up, down, rowMin, tail, need };
 }
@@ -255,6 +303,7 @@ function placeBand(
   region: { x: number; y: number; width: number; height: number },
   bandId: BandModel['id'],
   plan: BandPlan,
+  k: number,
 ): SceneObject[] {
   const n = objects.length;
   if (n === 0) return [];
@@ -274,7 +323,7 @@ function placeBand(
     const cy = region.y + BAND_PAD_TOP + row * rowPitch + slack / 2 + up;
     const rawJitter = jitterOf(pkg.entry.name);
     const jitter = Math.sign(rawJitter) * Math.min(Math.abs(rawJitter), safeJitter);
-    result.push({ pkg, bandId, x: cx + jitter, y: cy, scale, labelChars, labelLines, labelTop });
+    result.push({ pkg, bandId, x: cx + jitter, y: cy, scale, labelChars, labelLines, labelTop, labelScale: k });
   }
   return result;
 }
@@ -285,12 +334,13 @@ function planAll(
   byBand: Map<BandModel['id'], ScoredPackage[]>,
   width: number,
   forceFull: boolean,
+  k: number,
 ): Record<BandModel['id'], BandPlan> {
   const plans = {} as Record<BandModel['id'], BandPlan>;
   for (const b of BAND_ORDER) {
     const pkgs = byBand.get(b.id)!;
-    const fullPlan = planBand(pkgs, width, true);
-    plans[b.id] = forceFull || fullPlan.rows <= 2 ? fullPlan : planBand(pkgs, width, false);
+    const fullPlan = planBand(pkgs, width, true, k);
+    plans[b.id] = forceFull || fullPlan.rows <= 2 ? fullPlan : planBand(pkgs, width, false, k);
   }
   return plans;
 }
@@ -302,7 +352,8 @@ function planAll(
  * package name. No two objects overlap and every object (including its jitter) stays
  * fully inside the returned viewBox.
  */
-export function layout(result: AuditResult, variant: LayoutVariant = 'wide'): LayoutResult {
+export function layout(result: AuditResult, variant: LayoutVariant = 'wide', labelScale = 1): LayoutResult {
+  const k = Math.max(1, labelScale);
   const byBand = new Map<BandModel['id'], ScoredPackage[]>();
   for (const band of BAND_ORDER) byBand.set(band.id, []);
   for (const pkg of result.packages) {
@@ -312,14 +363,14 @@ export function layout(result: AuditResult, variant: LayoutVariant = 'wide'): La
   for (const [id, pkgs] of byBand) byBand.set(id, objectOrder(pkgs));
 
   const wide = variant === 'wide';
-  const width = wide ? 1600 : 390;
+  const width = wide ? WIDE_WIDTH : 390;
   const usableWidth = width - (wide ? WIDE_GUTTER : NARROW_GUTTER);
   const gutter = wide ? WIDE_GUTTER : NARROW_GUTTER;
 
-  let plans = planAll(byBand, usableWidth, !wide);
+  let plans = planAll(byBand, usableWidth, !wide, k);
   let total = SCENE_PAD_TOP + BAND_ORDER.reduce((sum, b) => sum + plans[b.id].need, 0) + SCENE_PAD_BOTTOM;
   if (wide && total > FULL_MODE_MAX_HEIGHT) {
-    plans = planAll(byBand, usableWidth, false);
+    plans = planAll(byBand, usableWidth, false, k);
     total = SCENE_PAD_TOP + BAND_ORDER.reduce((sum, b) => sum + plans[b.id].need, 0) + SCENE_PAD_BOTTOM;
   }
 
@@ -340,9 +391,9 @@ export function layout(result: AuditResult, variant: LayoutVariant = 'wide'): La
     const pkgs = byBand.get(b.id)!;
     const region: Region = { x: gutter, y, width: usableWidth, height: heights[b.id] };
     y += heights[b.id];
-    const objects = placeBand(pkgs, region, b.id, plans[b.id]);
+    const objects = placeBand(pkgs, region, b.id, plans[b.id], k);
     return { id: b.id, label: b.label, count: pkgs.length, objects, region };
   });
 
-  return { width, height, bands };
+  return { width, height, bands, labelScale: k };
 }

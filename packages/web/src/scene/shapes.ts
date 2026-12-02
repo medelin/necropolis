@@ -63,16 +63,18 @@ export function labelPlan(pkg: ScoredPackage, obj: SceneObject): LabelLine[] {
   const maxChars = compact ? MAX_DISPLAY_NAME : Math.min(MAX_DISPLAY_NAME, obj.labelChars);
   const lines: LabelLine[] = [];
   // The block starts below the band's largest extent (rings included); the baseline sits one cap height lower.
-  let y = obj.labelTop + LABEL_SIZE;
+  const k = obj.labelScale;
+  const step = LINE_STEP * k;
+  let y = obj.labelTop + LABEL_SIZE * k;
   if (maxChars >= 2) {
     lines.push({ kind: 'name', text: displayName(pkg.entry.name, maxChars), y });
-    y += LINE_STEP;
+    y += step;
   }
   const fits = (t: string) => compact || (obj.labelLines === 3 && Array.from(t).length <= obj.labelChars);
   const release = releasePhrase(pkg);
   if (fits(release)) {
     lines.push({ kind: 'release', text: release, y });
-    y += LINE_STEP;
+    y += step;
   }
   const advisory = advisoryCountPhrase(pkg.advisoryCount);
   if (pkg.contaminated && fits(advisory)) lines.push({ kind: 'advisory', text: advisory, y });
@@ -94,8 +96,9 @@ export interface LabelBox {
 export function visibleLabelBoxes(pkg: ScoredPackage, obj: SceneObject): LabelBox[] {
   if (obj.scale < 1) return [];
   return labelPlan(pkg, obj).map((l) => {
-    const half = (Array.from(l.text).length * LABEL_CHAR_WIDTH) / 2;
-    return { left: obj.x - half, right: obj.x + half, top: obj.y + l.y - LABEL_SIZE, bottom: obj.y + l.y + 2 };
+    const k = obj.labelScale;
+    const half = (Array.from(l.text).length * LABEL_CHAR_WIDTH * k) / 2;
+    return { left: obj.x - half, right: obj.x + half, top: obj.y + l.y - LABEL_SIZE * k, bottom: obj.y + l.y + 2 * k };
   });
 }
 
@@ -236,10 +239,11 @@ export function buildContamination(pkg: ScoredPackage, obj: SceneObject): SVGGEl
   const n = pkg.advisoryCount;
   const bx = BADGE_OFFSET * s;
   const by = cy - 28 * s;
+  const k = obj.labelScale;
   const badge = svgEl('g', { class: 'contamination-badge', transform: `translate(${bx.toFixed(2)} ${by.toFixed(2)})` });
-  badge.appendChild(svgEl('circle', { r: String(BADGE_RADIUS), style: paint('panel', 'hazard', 1.5), class: 'badge-disc' }));
+  badge.appendChild(svgEl('circle', { r: String(BADGE_RADIUS * k), style: paint('panel', 'hazard', 1.5), class: 'badge-disc' }));
   badge.appendChild(
-    svgEl('text', { y: '4.5', 'text-anchor': 'middle', 'font-size': String(LABEL_SIZE), class: 'badge-count', style: 'fill:var(--hazard)' }, String(n)),
+    svgEl('text', { y: String(4.5 * k), 'text-anchor': 'middle', 'font-size': String(LABEL_SIZE * k), class: 'badge-count', style: 'fill:var(--hazard)' }, String(n)),
   );
   g.appendChild(badge);
   const advisory = labelPlan(pkg, obj).find((l) => l.kind === 'advisory');
@@ -247,7 +251,7 @@ export function buildContamination(pkg: ScoredPackage, obj: SceneObject): SVGGEl
     g.appendChild(
       svgEl(
         'text',
-        { y: String(advisory.y), 'text-anchor': 'middle', 'font-size': String(LABEL_SIZE), class: 'contamination-label ship-label', style: 'fill:var(--hazard)' },
+        { y: String(advisory.y), 'text-anchor': 'middle', 'font-size': String(LABEL_SIZE * k), class: 'contamination-label ship-label', style: 'fill:var(--hazard)' },
         advisory.text,
       ),
     );
@@ -287,7 +291,7 @@ export function buildShip(pkg: ScoredPackage, obj: SceneObject): SVGGElement {
         {
           y: String(line.y),
           'text-anchor': 'middle',
-          'font-size': String(LABEL_SIZE),
+          'font-size': String(LABEL_SIZE * obj.labelScale),
           class: `${isName ? 'ship-name' : 'ship-release'} ship-label`,
           style: `fill:var(--${isName ? 'text' : 'muted'})`,
         },
