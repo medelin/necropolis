@@ -1,0 +1,908 @@
+# Design Document — `mcp-gate`
+
+## Overview
+
+`mcp-gate` keeps a dead or contaminated package out of a project at install time. It is four independent pieces that share the `packages/core` engine built by `core-analysis`:
+
+1. **`packages/gate`** — a Node CLI (`gate`) that parses a shell command line as text, validates the package names it finds, asks Core for each package's state, and prints an `allow`/`block` verdict with evidence and a successor.
+2. **`.kiro/hooks/deps-gate.json`** — a Pre Tool Use command hook that runs `gate` before the agent's shell tool executes, and blocks the call on exit code 2.
+3. **`.kiro/hooks/report-on-stop.json`** — an Agent Stop command hook that appends one entry to `docs/kiro-journal.md`.
+4. **`packages/mcp`** — a thin stdio MCP server (`necropolis-mcp`) exposing `check_package` and `audit_manifest`. It can be deleted without affecting 1–3.
+
+Nothing here adds scoring rules. The Gate and the MCP server call `audit()` and the per-entry registry/scoring functions already exported (or to be exported) from `packages/core`; they never re-implement the alive/adrift/wreck/unknown/contaminated decision.
+
+## Architecture
+
+```mermaid
+graph TD
+    subgraph Agent session
+        Shell[Shell tool call:\nnpm install / pip install / ...]
+        HookDeps[deps-gate.json\nPreToolUse, command]
+        HookReport[report-on-stop.json\nStop, command]
+    end
+
+    subgraph packages/gate [Node CLI: gate]
+        CmdParser[Command_Parser\nparse-command.ts]
+        NameValidate[Name validation\nvalidate.ts]
+        GateCore[gate.ts\norchestration]
+        Render[render.ts\nmessages]
+        FileCache[FileCache\n~/.cache/necropolis/]
+    end
+
+    subgraph packages/core [shared pure engine]
+        Audit[audit / per-package lookup]
+        Scorer[scorer]
+        SafeUrl[safeRegistryUrl]
+        Successors[successors/lookup]
+    end
+
+    subgraph packages/mcp [necropolis-mcp, stdio]
+        McpServer[server.ts]
+        McpTools[tools/check-package.ts\ntools/audit-manifest.ts]
+    end
+
+    Shell -- "stdin: hook event JSON" --> HookDeps
+    HookDeps -- "spawns" --> GateCore
+    GateCore --> CmdParser --> NameValidate --> GateCore
+    GateCore --> Audit
+    Audit --> Scorer
+    Audit --> SafeUrl
+    Audit --> Successors
+    GateCore --> FileCache
+    GateCore --> Render
+    Render -- "exit 2 + stderr" --> HookDeps
+    HookDeps -- "blocks / allows" --> Shell
+
+    HookReport --> Journal[docs/kiro-journal.md]
+
+    McpServer --> McpTools --> Audit
+    McpServer -. "stdio, optional" .-> AgentClient[Any MCP client]
+```
+
+Import direction matches `structure.md`: `gate` and `mcp` depend on `core`; `core` never imports from either.
+
+## Components and Interfaces
+
+### `packages/gate` module layout
+
+```
+packages/gate/
+├── package.json              # name "@necropolis/gate", bin: { "gate": "./bin/gate.js" }
+├── tsconfig.json
+├── bin/
+│   └── gate.ts                # #!/usr/bin/env node shebang entry; delegates to src/cli.ts
+├── src/
+│   ├── cli.ts                  # argv parsing: check | audit | <command line> | --json
+│   ├── parse-command.ts        # Command_Parser (pure, no Node API) → Req 1
+│   ├── validate-name.ts        # per-ecosystem name/version validation (pure) → Req 2
+│   ├── gate.ts                 # runGate(): orchestration, verdict assembly → Req 3, 4
+│   ├── render.ts                # message templates, escaping (pure) → Req 5
+│   ├── file-cache.ts            # Node Cache impl: ~/.cache/necropolis/ → Req 6
+│   ├── node-deps.ts             # Node CoreDeps factory (fetch/clock/cache/fixtureMode)
+│   └── types.ts                 # Install_Request, Verdict, GateResult
+└── (tests) *.test.ts next to each module above
+```
+
+- `parse-command.ts` and `validate-name.ts` are pure string → data functions with no imports from `node:*`; they are unit- and property-tested without a Node runtime assumption, matching the project's "pure engine" style even though they ship inside the Node-only `gate` package.
+- `node-deps.ts`, `file-cache.ts`, `bin/gate.ts` and `cli.ts` are Node-only (use `node:fs`, `node:os`, `process.argv`, `process.exit`).
+- `gate.ts` is the seam: it calls the pure parser/validator, then calls `@necropolis/core`'s `audit`-adjacent per-package lookup (see "Core entry point used by the gate" below), then calls the pure `render.ts`.
+
+Public surface of `packages/gate/src`:
+
+```ts
+// parse-command.ts
+export interface InstallRequest {
+  ecosystem: 'pypi' | 'npm';
+  name: string;              // as written on the command line, not yet validated
+  version?: string;           // only when the command line pins an exact version
+}
+export interface ParseNote { text: string; }
+export interface ParsedCommand {
+  requests: InstallRequest[];
+  notes: ParseNote[];
+}
+export function parseCommandLine(commandLine: string): ParsedCommand;
+
+// validate-name.ts
+export interface ValidationResult {
+  ok: boolean;
+  normalizedName?: string;   // PEP 503 name for pypi, lowercase npm name
+  normalizedVersion?: string; // exact version only, or undefined if discarded
+  note?: ParseNote;
+}
+export function validatePypiName(name: string): ValidationResult;
+export function validateNpmName(name: string): ValidationResult;
+export function validateVersion(ecosystem: 'pypi' | 'npm', version: string | undefined): { version?: string; note?: ParseNote };
+
+// gate.ts
+export type Verdict = 'allow' | 'block';
+export interface PackageCheck {
+  request: InstallRequest;
+  state: import('@necropolis/core').State | 'invalid';
+  contaminated: boolean;
+  ringCount: 0 | 1 | 2 | 3;
+  evidence: import('@necropolis/core').EvidenceItem[];
+  successor?: import('@necropolis/core').Successor;
+  blocked: boolean;
+}
+export interface GateResult {
+  verdict: Verdict;
+  checks: PackageCheck[];
+  notes: ParseNote[];
+  internalError?: string;
+}
+export async function runGate(commandLine: string, deps: CoreDeps): Promise<GateResult>;
+
+// render.ts
+export function renderBlockMessage(result: GateResult): string; // stderr, Req 5
+export function renderAllowNotes(result: GateResult): string;   // stderr when allow + notes, Req 5.11
+export function renderJson(result: GateResult): string;         // stdout --json, Req 5.9
+
+// file-cache.ts
+export function makeFileCache(cacheDir?: string): Cache; // implements core's Cache
+```
+
+### Core entry point used by the gate
+
+`core-analysis`'s `audit()` operates on a whole manifest, not a single package. The gate needs a single-package check (`gate check`, and the per-`InstallRequest` lookups inside `runGate`). Rather than let `core-analysis` or `mcp-gate` improvise a second scoring path, this design adds one small export to `packages/core` that `core-analysis`'s own scorer and clients already support internally — `audit.ts` already has `lookupRegistry` plus `scorePackage` as separate steps:
+
+```ts
+// packages/core/src/index.ts — ADDED export, no new logic
+export { checkPackage } from './check-package.js';
+```
+
+```ts
+// packages/core/src/check-package.ts (new, core-analysis-owned file; mcp-gate depends on it)
+export interface CheckPackageResult {
+  entry: Entry;
+  state: State;
+  contaminated: boolean;
+  ringCount: 0 | 1 | 2 | 3;
+  evidence: EvidenceItem[];
+  epitaph: string;
+  successor?: Successor;
+}
+
+export async function checkPackage(
+  ecosystem: Ecosystem,
+  name: string,
+  version: string | undefined,
+  deps: CoreDeps
+): Promise<CheckPackageResult>;
+```
+
+`checkPackage` is a thin wrapper that builds one `Entry`, reuses `lookupRegistry`-equivalent fetch logic (extracted from `audit.ts` into a shared internal helper) and `scorePackage`, and performs a single-item OSV batch lookup. It introduces no new state, no new threshold, and no new ecosystem — it is `audit()` run on a synthetic one-entry manifest, exposed because the gate and the MCP server both need per-package checks and must not duplicate scoring (requirements note in the `mcp-gate` introduction: "If `audit()` does not expose a single-package entry point, the design decides how the gate calls the Core; the gate does not duplicate scoring.").
+
+This file is new source under `packages/core`, so it belongs to the `core-analysis` implementation surface, not `packages/gate`; this design calls it out because `mcp-gate` depends on it existing. If the `core-analysis` implementation is already complete and frozen, the task that implements this spec adds `check-package.ts` as a `core-analysis`-conformant addition (same header, same style, same tests) before wiring the gate to it.
+
+### `packages/mcp` module layout
+
+```
+packages/mcp/
+├── package.json               # name "@necropolis/mcp", bin: { "necropolis-mcp": "./bin/necropolis-mcp.js" }
+├── tsconfig.json
+├── bin/
+│   └── necropolis-mcp.ts       # shebang entry, starts the stdio server
+├── src/
+│   ├── server.ts                # creates McpServer, registers tools, connects StdioServerTransport
+│   ├── tools/
+│   │   ├── check-package.ts     # schema + handler → core.checkPackage
+│   │   └── audit-manifest.ts    # schema + handler → core.audit + core.renderMarkdown
+│   ├── node-deps.ts             # shared with gate's approach: fetch/clock/FileCache
+│   └── errors.ts                # maps thrown errors to MCP tool error results
+└── (tests) *.test.ts next to each module above
+```
+
+`packages/mcp` reuses `packages/gate`'s `file-cache.ts` logic conceptually but each package keeps its own copy of the small Node-only glue (no new shared package is introduced; `structure.md` only names `core`, `mcp`, `gate`, `web` as top-level packages, and a third internal-only shared package would be unrequested scope). The duplication is ~30 lines (file cache get/set with mkdir + atomic write) and is kept deliberately small.
+
+## Build and Run Approach
+
+### What exists today
+
+- Root `package.json`: `"workspaces": ["packages/core"]`, `"type": "module"`, `"engines": { "node": ">=26" }`, no root TypeScript devDependency.
+- `packages/core/package.json`: `"main": "./src/index.ts"`, `"exports": { ".": "./src/index.ts" }` — **TypeScript source is the published entry point, not compiled output**. `tsconfig.json` has `"noEmit": true`; there is no build step for `core` today.
+- `packages/core` imports itself with explicit `.js` extensions on `.ts` files (`from './audit.js'`), consistent with `moduleResolution: NodeNext`, which resolves `.js` specifiers against sibling `.ts` files when the file is run through a TypeScript-aware loader.
+- `scripts/capture-fixtures.ts` is already run directly as `node scripts/capture-fixtures.ts` (per its own header comment) — this is the precedent in the repo for running a `.ts` file with plain `node` on Node 26.
+- Installed Node is 26.13.0, which has stable native TypeScript type-stripping (unflagged since Node 24; type-only constructs are erased, not transformed — this matters below).
+
+### Decision: run `.ts` files directly with Node 26's native type stripping; no build step, no bundler
+
+**Alternatives considered:**
+
+| Approach | Startup cost | New deps | Consistency with `core` | Workspace resolution |
+|---|---|---|---|---|
+| **A. Node 26 native type stripping (chosen)** | None beyond process start; no compile step | None | Matches `core`'s `"main": "./src/index.ts"` exactly | `npm` workspaces symlink `node_modules/@necropolis/core` → `packages/core`; Node resolves `.js` specifiers to sibling `.ts` via type stripping, same as `core`'s own tests already do under Vitest/`vite-node` |
+| B. `tsc` build to `dist/` + `bin` pointing at compiled `.js` | Fast once built, but requires a build step before every hook invocation unless pre-built and committed/CI-built | `typescript` as a *build* dependency (already a core devDependency, so no new licence) | Diverges from `core`'s source-as-entry-point convention; would need a second build artifact convention | Standard, but adds a `dist/` folder, a `prepare`/`build` script, and a staleness risk if the hook runs against stale `dist/` after a source edit |
+| C. Bundle with esbuild/Vite into a single file | Fastest possible cold start (one file, no resolution walk) | `esbuild`/`vite` already present as transitive devDependencies of `vitest`, but promoting them to a direct runtime dependency of `gate`/`mcp` is new scope not requested, and bundling obscures stack traces for a security-sensitive CLI | New dep risk | Bundler must special-case the dynamic `import()` in `fixture-fetch.ts`; already carries a `@vite-ignore` for exactly this reason, so bundling `core` is non-trivial |
+
+**Decision: A.** Node 26 strips TypeScript type syntax natively and runs the file; no compiler, no bundler, no new dependency of any kind, and it is exactly what the repo already does for `scripts/capture-fixtures.ts`. This keeps `gate` and `mcp` consistent with `core`'s "ship `.ts` as the entry point" convention instead of introducing a second packaging story.
+
+**Consequence — type-only syntax constraint:** Node's type-stripping *erases* type annotations but does not transform syntax; it rejects or mishandles `enum`, `namespace` (non-type), and parameter-property shorthand (`constructor(private x)`) because erasing those changes runtime behavior rather than deleting type-only text. `packages/core` already avoids these (plain interfaces, union string literal types, no enums), so no source needs to change. `gate` and `mcp` source must follow the same restriction — called out directly in each module's style: use string literal unions (`'allow' | 'block'`), not `enum`.
+
+**Bin entries (fast hook startup):**
+
+```json
+// packages/gate/package.json
+{
+  "name": "@necropolis/gate",
+  "type": "module",
+  "bin": { "gate": "./bin/gate.js" },
+  "...": "see note below on the .js bin specifier"
+}
+```
+
+```js
+// packages/gate/bin/gate.js  — NOT stripped, this file is plain JS (no build step needed for it)
+#!/usr/bin/env node
+import "../src/cli.ts";
+```
+
+The `bin` field and the shebang file itself must be a file Node can run without any flag — as of Node 22.6+ (and unflagged in 26) `node` auto-detects `.ts` and strips types, but `npm`-installed `bin` symlinks must point at a file with a valid shebang; a plain `.js` shim with a one-line `import` of the real `.ts` entry avoids any ambiguity about whether the package manager invokes the bin file through `node` with the right flags. The shim itself contains no type syntax, so it needs no stripping. `bin/necropolis-mcp.js` for `packages/mcp` follows the identical one-line-shim pattern.
+
+**Import specifier extensions:** every relative import inside `packages/gate/src` and `packages/mcp/src` uses the explicit `.js` extension on a `.ts` file, exactly like `packages/core`, to satisfy `moduleResolution: NodeNext`/`Node16` and native stripping's requirement that the specifier resolve the same way whether or not a type-checker is involved.
+
+**Workspace resolution:** the root `package.json` workspaces array gains `"packages/gate"` and `"packages/mcp"` alongside the existing `"packages/core"`. `npm install` at the root links `node_modules/@necropolis/{gate,mcp}` and `node_modules/.bin/{gate,necropolis-mcp}` the same way it already links `@necropolis/core`. No new runtime dependency is added to either package; `packages/gate/package.json` and `packages/mcp/package.json` declare `"@necropolis/core": "*"` as a workspace dependency (resolved via the npm workspace symlink, not the registry) plus `@modelcontextprotocol/sdk` (MIT) for `mcp` only.
+
+**Startup-time consideration for the hook:** `deps-gate.json` runs on every shell-tool call, so `gate`'s cold start must stay small. Avoiding a bundler or a separate `tsc` build removes a build step from the critical path entirely — there is nothing to go stale and nothing to invoke before `gate` runs. The remaining startup cost is Node process start (unavoidable) plus module resolution across `packages/gate/src`, `packages/core/src`, and the `node:*` builtins Node already has loaded. This is the same cost `core`'s own Vitest suite pays per test file today, and is small relative to the hook's default 60-second timeout (see Requirement 8.1 and the hook definition below). No caching of the parsed module graph is attempted; that would be new scope (a persistent gate daemon) not requested by the spec.
+
+**Licensing:** no new dependency beyond `@modelcontextprotocol/sdk` (MIT — already named in `tech.md`), which is added to `docs/third-party.md` as part of the implementation tasks. No bundler, no `tsc`-as-runtime-dependency, nothing else new.
+
+## Command-Line Parser Grammar
+
+`parseCommandLine` treats the input purely as text. It never calls `eval`, `exec`, `child_process`, or a shell; it only tokenizes and pattern-matches strings (Req 1.13).
+
+### Tokenizer
+
+```ebnf
+CommandLine     ::= Segment (SegmentSep Segment)*
+SegmentSep      ::= "&&" | "||" | ";" | "|" | NEWLINE
+Segment         ::= Whitespace* Token (Whitespace+ Token)* Whitespace*
+Token           ::= UnquotedRun | SingleQuoted | DoubleQuoted | MixedRun
+UnquotedRun     ::= (Char - Whitespace - SegmentSepChar - QuoteChar)+
+SingleQuoted    ::= "'" (Char - "'")* "'"
+DoubleQuoted    ::= '"' (Char - '"' - "\\")* '"'      (* backslash-escapes inside "" kept literal, not interpreted *)
+MixedRun        ::= (UnquotedRun | SingleQuoted | DoubleQuoted)+   (* e.g. foo'bar'"baz" → one token *)
+```
+
+- `SegmentSep` splits the line into independently parsed `Segment`s (Req 1.2). Splitting happens only outside quotes: a `;` or `|` inside a quoted token is part of that token's text, not a separator.
+- Quote removal: a `SingleQuoted` or `DoubleQuoted` run contributes its inner text with the quote characters stripped (Req 1.12); no escape processing is performed beyond quote stripping — this parser never needs real shell semantics, only enough to recover package names.
+- A `Token` that contains `$(`, a backtick, or a bare `$` followed by a name/`{` is flagged **unresolved** and skipped with a Note (Req 1.11), rather than attempting any substitution.
+
+### Segment grammar (per-tool)
+
+```ebnf
+Segment         ::= EnvPrefix* ("sudo" Whitespace+)? ToolInvocation
+EnvPrefix        ::= Identifier "=" Token Whitespace+              (* e.g. NODE_ENV=production *)
+ToolInvocation   ::= PipCommand | UvCommand | NpmCommand | PnpmCommand | YarnCommand | OtherToken
+```
+
+`EnvPrefix` (e.g. `NODE_ENV=production npm install left-pad`) and a leading `sudo` are both consumed and discarded before matching the tool name, so `sudo npm install left-pad` and `npm install left-pad` extract the same `Install_Request`. This is a pragmatic widening of Requirement 1's literal "command line contains an Install_Command" so that env-prefixed and sudo-prefixed real-world command lines are still recognised; it adds no new package, flag, or ecosystem, only tolerance in front of the existing Install_Command names. `npx`-style wrapper invocation (e.g. `npx npm install ...`) is **not** special-cased: it is not named anywhere in the `mcp-gate` requirements, and Requirement 11.7 forbids adding scope the requirements do not name, so a bare `npx <pkg>` run (which installs and executes a package, not a project dependency) is left unrecognised — `OtherToken`, zero `Install_Request`s, no Note, matching Req 1.10's "no package named → no Install_Request, no Note" for an unrecognised invocation shape.
+
+```ebnf
+PipCommand   ::= "pip" Whitespace+ "install" Whitespace+ PipArgs
+UvCommand    ::= "uv" Whitespace+ "add" Whitespace+ PipArgs
+PipArgs      ::= (Flag | PipPackageArg | SkippedArg) (Whitespace+ (Flag | PipPackageArg | SkippedArg))*
+
+NpmCommand   ::= "npm" Whitespace+ ("install" | "i") Whitespace+ NpmArgs
+PnpmCommand  ::= "pnpm" Whitespace+ "add" Whitespace+ NpmArgs
+YarnCommand  ::= "yarn" Whitespace+ "add" Whitespace+ NpmArgs
+NpmArgs      ::= (Flag | NpmPackageArg | SkippedArg) (Whitespace+ (Flag | NpmPackageArg | SkippedArg))*
+```
+
+### Package-argument grammar per ecosystem
+
+```ebnf
+(* pip / uv — Req 1.3, 1.4 *)
+PipPackageArg   ::= PypiName Extras? VersionSpec?
+PypiName        ::= Letter (Letter | Digit | "." | "_" | "-")* (Letter | Digit)
+Extras          ::= "[" ExtraName ("," ExtraName)* "]"
+ExtraName       ::= (Letter | Digit | "-" | "_")+
+VersionSpec     ::= "==" ExactVersion                 (* → Install_Request WITH version *)
+                  | ("~=" | ">=" | "<=" | "!=" | ">" | "<" | "===") VersionText   (* → Install_Request, no version *)
+
+(* npm / pnpm / yarn — Req 1.5, 1.6 *)
+NpmPackageArg   ::= (Scope "/")? NpmName ("@" NpmVersionSel)?
+Scope           ::= "@" NpmNameChars+
+NpmName         ::= NpmNameChars+                       (* lowercase, URL-safe, ≤214 chars total incl. scope *)
+NpmNameChars    ::= Letter | Digit | "-" | "_" | "."
+NpmVersionSel   ::= ExactSemver                         (* → Install_Request WITH version *)
+                   | DistTag | SemverRange              (* "latest", "next", "^4", "~1.2", ">=1 <2", "4.x" → no version *)
+```
+
+`ExactVersion` / `ExactSemver` means a literal version string with no range operator, wildcard, or dist-tag — i.e. parseable as one concrete release (Req 1.3, 1.5). Anything else (a range, a comparator, a dist-tag like `@latest`) yields an `Install_Request` with `version` unset (Req 1.4, 1.6), and the gate then checks the package by name only (latest-version lookup) exactly as `core-analysis`'s clients already do for an unpinned entry.
+
+### Skipped arguments (`SkippedArg`) — Req 1.7, 1.8, 1.9, 1.11
+
+```ebnf
+Flag         ::= "-" FlagChar+ | "--" FlagWord ("=" Token)?
+SkippedArg   ::= FlagWithValue Whitespace+ Token        (* flag + its separate value token, both skipped *)
+              | LocalPathArg | FileOrLinkRef | VcsRef | ArchiveFile | UrlArg
+              | UnresolvedArg
+```
+
+| Rule | Pattern | Note text recorded |
+|---|---|---|
+| Req 1.7 | Any token starting with `-` is a flag. `-r`, `-c`, `-e`, `--requirement`, `--constraint`, `--index-url`, `--extra-index-url`, `--registry`, `--prefix`, `-C`, `--cwd` additionally consume the next token as their value | none for ordinary flags (silently skipped, per Req 1.7's plain wording); a Note only for the value-taking `-r`/`--requirement` case (Req 1.9 below) |
+| Req 1.8 (local path) | token containing `/` or `\` with no ecosystem version-selector shape, or starting with `.`/`~` | `"skipped local path argument: <token>"` |
+| Req 1.8 (file/link) | starts with `file:` or `link:` | `"skipped file/link reference: <token>"` |
+| Req 1.8 (VCS ref) | starts with `git+`, `git://`, `github:`, `hg+`, `svn+`, `bzr+` | `"skipped VCS reference: <token>"` |
+| Req 1.8 (archive) | ends with `.whl`, `.tar.gz`, `.tgz`, `.zip` | `"skipped archive file: <token>"` |
+| Req 1.8 (URL) | starts with `http://` or `https://` | `"skipped URL argument: <token>"` |
+| Req 1.9 | `-r <file>` / `--requirement <file>` | `"requirement file <file> not inspected; run gate audit <file> to check it"` |
+| Req 1.11 | token contains `$(`, a backtick, or `$`+identifier/`{` | `"skipped unresolved argument: <token>"` |
+
+Every `SkippedArg` Note carries the literal argument text (control characters stripped per the escaping rule in "Message Format" below, since the text originates from untrusted command-line content, not registry content — but the same bounded-length, control-char-stripped treatment applies for defence in depth).
+
+### Name validation (Req 2)
+
+```ebnf
+PypiValidName   ::= Letter (Letter | Digit | "." | "_" | "-")* (Letter | Digit)     (* PEP 508 §Names; PEP 503 normalises before use *)
+NpmValidName    ::= ScopedValidName | UnscopedValidName
+UnscopedValidName ::= LowerAlnum (LowerAlnumDashDotUnderscore)*      (* length(name) ≤ 214, no leading "." or "_", URL-safe *)
+ScopedValidName   ::= "@" UnscopedValidName "/" UnscopedValidName    (* length(scope "/" name) ≤ 214 *)
+```
+
+- A `PypiName` extracted by the parser is normalised per PEP 503 (lowercase, `[-_.]+` → `-`) and then checked against `PypiValidName`; a name that fails is **not** sent to the registry — `validatePypiName` returns `ok: false`, `gate.ts` records a Note with the rejected name as plain text, and Fails Open for that one `Install_Request` (Req 2.1, 2.3).
+- An `NpmName` is lower-cased and checked against `NpmValidName` with the 214-character ceiling applied to the full `scope/name` string (Req 2.2).
+- A version that parses syntactically inside the command-line grammar but fails ecosystem-exact-version validation (e.g. a `==` pin on a non-PEP 440 string, or an `@`-version that looks semver-shaped but has leading zeros or extra segments) is discarded; the package is still checked by name only, and a Note is recorded (Req 2.4).
+- `validate-name.ts` is the single call site that builds the string later interpolated into a registry URL; every name reaching `checkPackage`/`fetchPypiData`/`fetchNpmData` has already passed its ecosystem's `ValidName` grammar, and is percent-encoded again at the URL-building call site inside `packages/core` (which already does this for OSV advisory ids per `core-analysis` Req 10.6) — this satisfies Req 2.5 without `gate` needing to know registry URL shapes itself.
+
+## Data Models
+
+The `mcp-gate` feature introduces no new persistent domain model beyond `core-analysis`'s `Entry`, `State`, `EvidenceItem`, `Successor` and `ScoredPackage` (reused unchanged via the new `checkPackage` export). The data shapes specific to this spec are the request/response and on-disk types below.
+
+```ts
+// packages/gate/src/types.ts
+export interface InstallRequest {
+  ecosystem: 'pypi' | 'npm';
+  name: string;
+  version?: string;
+}
+
+export interface ParseNote { text: string; }
+
+export interface ParsedCommand {
+  requests: InstallRequest[];
+  notes: ParseNote[];
+}
+
+export type Verdict = 'allow' | 'block';
+
+export interface PackageCheck {
+  request: InstallRequest;
+  state: 'alive' | 'adrift' | 'wreck' | 'unknown' | 'invalid';
+  contaminated: boolean;
+  ringCount: 0 | 1 | 2 | 3;
+  evidence: Array<{ fact: string; source_url: string; observed_at: string }>;
+  successor?: { name: string; source_url: string };
+  blocked: boolean;
+}
+
+export interface GateResult {
+  verdict: Verdict;
+  checks: PackageCheck[];
+  notes: ParseNote[];
+  internalError?: string;
+}
+```
+
+### File cache on-disk record (`~/.cache/necropolis/<sha256-hex(url)>.json`)
+
+```ts
+interface CacheRecord {
+  url: string;        // original registry URL, kept for diagnostics only
+  storedAt: number;   // epoch ms, written by the injected Clock
+  ttlMs: number;       // always 24h (CACHE_TTL_MS) today, kept explicit for future flexibility
+  body: string;        // raw response text, re-parsed by the Core client that requested it
+}
+```
+
+### Journal entry fields (in-memory shape before Markdown rendering)
+
+```ts
+interface JournalEntry {
+  timestamp: string;       // ISO 8601, from the injected Clock
+  surface: 'IDE' | 'CLI' | 'Web' | 'unknown';
+  specTask: string;        // "<spec> / <task>" or "unknown"
+  prompt: string;          // bounded/escaped free text, or "unknown"
+  did: string;             // bounded/escaped free text, never empty
+  followUp: string;        // bounded/escaped free text, or "none"
+}
+```
+
+## Verdict Rules and Exit Codes
+
+```ts
+// gate.ts — verdict assembly (Req 3)
+function isBlocked(check: { state: State | 'invalid'; contaminated: boolean }): boolean {
+  if (check.state === 'invalid') return false;      // Req 2.3: invalid name → Fail_Open, never blocks
+  if (check.state === 'wreck') return true;          // Req 3.3 — confirmed signal OR presumed-after-48mo, no distinction here
+  if (check.contaminated) return true;               // Req 3.4
+  return false;                                       // alive / adrift / unknown never block alone
+}
+```
+
+| Core state | contaminated | Blocked? | Rationale |
+|---|---|---|---|
+| `alive` | false | no | Req 3.5 |
+| `alive` | true | **yes** | Req 3.4 — contamination overlays any state |
+| `adrift` | false | no | Req 3.5 — silent but not confirmed/presumed dead |
+| `adrift` | true | **yes** | Req 3.4 |
+| `wreck` | either | **yes** | Req 3.3 |
+| `unknown` | n/a (OSV lookup not meaningful without a resolvable package) | no | Req 4.1 — Fail_Open, "no signal" Note |
+| name/version invalid | n/a | no | Req 2.3 — Fail_Open before any registry call |
+
+`GateResult.verdict` is `'block'` iff at least one `PackageCheck.blocked === true` (Req 3.2); otherwise `'allow'` (Req 3.5, 3.8 for the zero-`Install_Request` case — `checks: []`, `verdict: 'allow'`, nothing on stderr).
+
+**Exit codes** (`cli.ts`, Req 5.10, 5.11, 7.4):
+
+| Code | Meaning | When |
+|---|---|---|
+| `0` | success / `allow` | Verdict `allow` (with or without Notes — Notes go to stderr, exit stays 0) |
+| `1` | usage error | `gate check` with a bad ecosystem, `gate audit` with a missing/unreadable/unsupported manifest path (Req 7.4); never used for a package verdict |
+| `2` | `block` | Verdict `block` for the command-line mode; also used for internal-error fallback? **No** — Req 4.3 requires an internal error to `allow` (exit 0), so exit 2 is reserved exclusively for a genuine `block` verdict |
+
+**Fail-open points** (Req 4):
+
+1. Core state `unknown` (registry 404 or no response) → that package never blocks by itself; Note carries the label "no signal" plus the Core evidence item describing the failure (Req 4.1).
+2. A thrown/rejected registry call inside `checkPackage` is already caught inside `core-analysis`'s `lookupRegistry`-style wrapper and converted to state `unknown` with an evidence item — the gate does not need its own second catch for this case, it only forwards the result.
+3. Any *other* internal exception inside `runGate` (a parser bug, a cache I/O error not already handled by `file-cache.ts`'s own fallback, etc.) is caught once at the top of `runGate`: verdict forced to `allow`, `internalError` set to `err.message`, a Note printed, exit code 0 (Req 4.3).
+4. Fail-open on one package never suppresses a block from another package in the same command line (Req 4.4) — verdict assembly in `isBlocked`/`GateResult.verdict` is per-package-independent; a `Fail_Open` package simply contributes `blocked: false` and does not short-circuit the loop.
+
+## Message Format
+
+### Block message (stderr) — Req 5.1–5.8
+
+Template, one block per `Blocked_Package`, assembled by `renderBlockMessage`:
+
+```
+necropolis: blocked <name>[@<version>] — <state-label>
+
+  <fact 1>
+    source: <source_url-or-"(link withheld)"> · observed <observed_at>
+  <fact 2>
+    source: ...
+  ...
+  [contaminated: <n> advisories (●●○ ring <ringCount>) — <id-1>, <id-2>, ...]
+  [successor: <successor.name> — suggested, see <successor.source_url>]
+
+Leave "<name>" uninstalled. Tell the user the evidence above[, and propose
+"<successor.name>" to the user for confirmation before installing it|. Ask the
+user to choose an alternative before installing anything].
+```
+
+Concretely, for two or more blocked packages the header line and body repeat per package, then one closing instruction paragraph covers the whole command line (it is the agent-facing instruction, not per-package).
+
+**State label mapping** (Req 5.1, 5.6; reuses `core-analysis`'s epitaph/label vocabulary, not a new one):
+
+| state | wreckReason | label |
+|---|---|---|
+| `wreck` | `'deprecated'` | `"wreck — deprecated: <signalDetail>"` |
+| `wreck` | `'yanked'` | `"wreck — yanked from orbit: <signalDetail>"` |
+| `wreck` | `'inactive'` | `"wreck — registry classified inactive"` |
+| `wreck` | `'presumed'` | `"wreck — presumed lost"` |
+| `unknown` | — | `"unknown — no signal"` (never appears in a block header since `unknown` never blocks alone, but used in Fail_Open Notes) |
+
+The word "dead" never appears in generated text; `presumed`/age-only cases always render as "presumed lost", matching `product.md`'s core rule.
+
+**Escaping (Req 5.7, reusing `core-analysis`'s `report/markdown.ts` approach but for plain text, not Markdown):**
+
+```ts
+// render.ts
+const MAX_LINE_LENGTH = 300; // design-chosen bound, Req 5.7
+
+function plainText(text: string): string {
+  const noControl = text.replace(/[\u0000-\u001f\u007f-\u009f]/g, '');
+  return noControl.length > MAX_LINE_LENGTH
+    ? noControl.slice(0, MAX_LINE_LENGTH) + '…'
+    : noControl;
+}
+```
+
+Every `fact`, `signalDetail`, successor name, and rejected-name Note is passed through `plainText` before printing (Req 5.7). No Markdown escaping is needed here since the Gate's block message is plain stderr text, not a Markdown document (that is `core-analysis`'s `renderMarkdown`, used only by `gate audit`).
+
+**URL gating (Req 5.8):** `renderBlockMessage` never prints a `source_url` directly from an `EvidenceItem` or `Successor`. Because `core-analysis` Requirement 10.7 already guarantees "the Core SHALL NOT store any Registry-supplied URL in a result ... unless the Safe_URL_Helper has accepted the URL," every `source_url` the Gate receives from Core has already passed `safeRegistryUrl`. The Gate's own `(link withheld)` fallback therefore only fires defensively — e.g. if a future Core change ever returns an empty string — checked with `url.length > 0 ? url : '(link withheld)'`; the design does not re-run `safeRegistryUrl` inside the gate (that would duplicate Core's validation, which the `mcp-gate` introduction explicitly says not to do for scoring, and the same "don't duplicate Core's job" principle applies to URL validation).
+
+### Allow-with-notes message (stderr) — Req 5.11, Req 1.9's Note
+
+```
+necropolis: allow — notes:
+  - <note 1>
+  - <note 2>
+```
+
+### `--json` output (stdout) — Req 5.9
+
+```json
+{
+  "verdict": "block",
+  "checks": [
+    {
+      "ecosystem": "npm", "name": "request", "version": "2.88.0",
+      "state": "wreck", "contaminated": false, "ringCount": 0,
+      "evidence": [ { "fact": "...", "source_url": "...", "observed_at": "..." } ],
+      "successor": { "name": "got", "source_url": "https://www.npmjs.com/package/got" },
+      "blocked": true
+    }
+  ],
+  "notes": ["skipped local path argument: ./vendor/pkg"]
+}
+```
+
+This is the same `GateResult` shape serialised directly — no second schema to maintain.
+
+### Agent-facing instruction text on hook block
+
+The text the agent receives on a blocked install is exactly `renderBlockMessage`'s stderr output (the hook passes the Gate's stderr through unchanged — see "Hook Files" below), closing with the instruction paragraph above. This gives the agent, in one message: the rejected package and version, why it was rejected (evidence, with sources), and — when one exists — the suggested successor it should propose to the user rather than install automatically (Req 5.4, 5.5, matching `product.md`: "Suggestions with a source, never automatic replacements").
+
+## Cache Design
+
+### `FileCache` (`packages/gate/src/file-cache.ts`, Req 6.1–6.3)
+
+Implements Core's `Cache` interface:
+
+```ts
+export function makeFileCache(cacheDir = join(homedir(), '.cache', 'necropolis')): Cache {
+  return {
+    get(url: string): string | undefined { /* ... */ },
+    set(url: string, body: string, ttlMs: number): void { /* ... */ },
+  };
+}
+```
+
+- **Key scheme:** each cache entry is one file named `<sha256-hex(url)>.json` under `cacheDir`, containing `{ "url": "<original>", "storedAt": <epoch-ms>, "ttlMs": <number>, "body": "<raw response text>" }`. Hashing the URL (rather than sanitising it into a filename) avoids any path-traversal or filesystem-illegal-character concern from a URL built from a validated-but-attacker-influenced package name.
+- **TTL check on `get`:** read the file, parse JSON; if `Date.now() - storedAt > ttlMs` (using the real TTL recorded at write time, i.e. always 24 h per `CACHE_TTL_MS` from `core-analysis`), treat as a miss (return `undefined`) and leave the stale file for the next `set` to overwrite — no separate eviction pass is needed since `core-analysis` only ever calls `cache.set` with the one 24-hour `CACHE_TTL_MS`.
+- **Atomic writes:** `set` writes to `<file>.tmp-<random>` with `writeFileSync`/`fs.writeFile` then `renameSync`/`fs.rename` to the final name; `rename` within the same directory is atomic on POSIX filesystems, so a concurrent `gate` process (e.g. two hook invocations racing) never observes a half-written cache file.
+- **Corruption handling:** `get` wraps its `readFile`+`JSON.parse` in try/catch; any failure (missing file, invalid JSON, wrong shape) is treated as a cache miss, not an error — the caller falls through to a live fetch. `mkdir(cacheDir, { recursive: true })` failures (e.g. read-only home directory) are caught once at `makeFileCache` construction time; if the directory cannot be created, `makeFileCache` returns a `Cache` whose `get` always returns `undefined` and whose `set` is a no-op, and `node-deps.ts` records a Note (Req 6.3) rather than letting the CLI crash.
+- Directory and file permissions: created with the process's default `umask`; no secrets are ever stored (only public registry response bodies), so no special permission hardening is required beyond "don't crash if we can't write."
+
+### Fixture mode (Req 6.5–6.7)
+
+`NECROPOLIS_FIXTURES=1` in the gate's process environment sets `CoreDeps.fixtureMode = true` in `node-deps.ts`; Core's own `audit`/`checkPackage` already swaps in `makeFixtureFetch()` internally when `fixtureMode` is true (see `core-analysis` design, "Fixture-mode adapter"), so the gate does not implement its own fixture dispatch — it only forwards the flag. When `fixtureMode` is true, `node-deps.ts` also skips constructing the `FileCache` entirely (Req 6.5's "SHALL NOT read or write the File_Cache"): `node-deps.ts` passes a no-op `Cache` (`get` always `undefined`, `set` always no-op) rather than `makeFileCache()`, since fixture responses are already instantaneous and deterministic and must not be commingled with live-mode cache files.
+
+**Missing fixture (the `undici` case, Req 6.6, 6.7):** `fixtures/npm/` currently has no `undici-latest.json` / `undici-full.json`. `makeFixtureFetch()` throws `FixtureNotFoundError` naming the URL when no fixture file exists for a requested URL (see `core-analysis`'s `sources/fixture-fetch.ts`). `checkPackage`/`runGate` catches that specific error the same way it catches any other registry failure — converts it to Core state `unknown` with an evidence item whose `fact` is the `FixtureNotFoundError` message (which names the missing URL) — and the Gate then Fails Open with a Note that names the missing URL (Req 6.6). Requirement 6.7 ("the fixture suite SHALL contain recorded responses for the npm package `undici`, so that the demo case `npm install undici` returns `allow` offline") is satisfied by **adding the two missing fixture files** (`fixtures/npm/undici-latest.json`, `fixtures/npm/undici-full.json`), captured the same way the other 16 npm packages were, via `scripts/capture-fixtures.ts`'s existing `NPM_TARGETS` list — this is a fixtures-directory change, not a gate code change, and is called out explicitly as an implementation task rather than left implicit.
+
+## Hook Files
+
+**Sources used:** Kiro docs page "Hooks" (`https://kiro.dev/docs/hooks/`), "Hook actions" (`https://kiro.dev/docs/hooks/actions/`), and "Hook triggers" (`https://kiro.dev/docs/hooks/types/`), fetched during design research. These establish the hook file schema (`version`, `hooks[].{name,trigger,matcher,action,timeout}`), the two action types, the exit-code contract for command actions (0 = stdout to context / allow; non-zero = stderr to agent, and for Pre Tool Use specifically the call is blocked), and that `PreToolUse` and `Stop` are both supported across IDE, CLI and Web. These are the parts of the contract the design treats as **documented**, not assumed.
+
+**What is still an assumption, per the Introduction's A1–A6, to be verified by the first implementation task:**
+
+- **A1/A2 (unverified):** the exact JSON shape on stdin and which field carries the command line. The Kiro docs confirm a `PreToolUse` event exists and names fields for *other* documented examples (`SubagentStop`, `agentSpawn`, `PermissionRequest` all show concrete JSON on the docs page), but the docs page content fetched during this design did not show a worked `PreToolUse` JSON example for a shell tool specifically. This design assumes the event carries at least `tool_name` and a `tool_input` object (consistent with the shape shown for `PermissionRequest`, which explicitly documents `tool_input`), and that for the shell tool `tool_input` contains the command line under a key such as `command`. **Unverified** — the first task must print the raw stdin JSON for a real shell call and record the actual field name in the Journal, then this design's hook `command` is adjusted if the field name differs.
+- **A3 (partially verified):** the docs confirm the `matcher` for `PreToolUse` is checked against the tool ID/name (and may use `shell` as a built-in category selector: "shell - all built-in shell command-related tools"). This resolves part of A3: a matcher of `shell` (the documented built-in category) is preferred over guessing an exact tool ID, since it is documented to cover "all built-in shell command-related tools" without needing to know whether the runtime calls it `execute_bash` or something else. **Still unverified:** whether the `shell` category matches in every surface (IDE, CLI) this project targets, and whether `kiro-cli`'s shell tool is covered by the same category — the first task verifies this empirically.
+- **A4 (verified by docs):** "Hook actions" confirms: exit 0 → stdout added to context (and for `PreToolUse`, the call proceeds); any other exit code → stderr sent to the agent, and for `PreToolUse` specifically "the tool invocation is blocked." The design's use of exit 2 for block and exit 0 for allow is consistent with this, but the *specific* code "2" is a `gate`-internal convention (Req 5.10), not something the docs require — the docs say "any other exit code" blocks for `PreToolUse`, so exit 2 is a safe, self-consistent choice already mandated by Requirement 5.10, not a guess about Kiro's contract.
+- **A5 (unverified):** whether IDE and `kiro-cli` sessions behave identically. Not addressed by the fetched pages beyond the trigger-availability table (`PreToolUse` is listed as supported in IDE, CLI and Web). The first task verifies no behavioural divergence beyond that availability.
+- **A6 (verified by docs):** "agent" action type is documented ("Agent actions inject a prompt into the current conversation"), and `Stop` triggers once per agent turn ("Agent Stop... Triggers when the agent has completed its turn").
+
+### `.kiro/hooks/deps-gate.json`
+
+```json
+{
+  "version": "v1",
+  "hooks": [
+    {
+      "name": "deps-gate",
+      "trigger": "PreToolUse",
+      "matcher": "shell",
+      "action": {
+        "type": "command",
+        "command": "NECROPOLIS_FIXTURES=\"${NECROPOLIS_FIXTURES:-}\" gate hook-check"
+      },
+      "timeout": 15
+    }
+  ]
+}
+```
+
+- `matcher: "shell"` uses the documented built-in category selector so the hook fires for the shell-executing tool regardless of its exact internal tool ID in a given surface (A3).
+- `action.command` invokes a dedicated `gate hook-check` subcommand (not the generic `gate <command line>` form) that reads the full hook-event JSON from stdin, extracts the command line from whichever field the first verification task determines is correct, calls `runGate`, and on `verdict === 'block'` writes `renderBlockMessage` to stderr and exits 2; on `allow` it writes any Notes to stderr (Req 5.11) and exits 0. `hook-check` never re-parses `process.argv` for the command line — the command line arrives only through stdin, never through a shell-expanded argument, satisfying Req 8.2 ("passes the command line ... through standard input ... that the hook never expands in a shell").
+- `timeout: 15` is comfortably below the 60-second default and the hook's own default timeout, chosen so a slow/offline registry round-trip under live mode does not stall the agent for a full minute; combined with `AbortSignal.timeout(10_000)` already enforced by `core-analysis` per individual registry request, 15 seconds covers one full 10-second request plus cache/process overhead with margin. If `gate` cannot be found, fails to start, or the hook's own timeout fires, Kiro's documented non-zero-exit-or-timeout handling is **not** exit 2 from `gate` itself — it is the *absence* of a 0 from `gate`, which the Kiro runtime would otherwise treat as an error/block. To keep this Fail-Open per Requirement 8.5, `hook-check`'s top-level entry wraps its own startup in a try/catch that still exits 0 on any internal failure to start (mirroring Req 4.3's "internal error → allow, exit 0"); a hook *timeout* (the process being killed externally) cannot be caught by the process itself, so that specific failure mode is documented as a known gap in "Risks and Open Questions" below, not silently claimed as covered.
+
+### `.kiro/hooks/report-on-stop.json`
+
+```json
+{
+  "version": "v1",
+  "hooks": [
+    {
+      "name": "report-on-stop",
+      "trigger": "Stop",
+      "action": {
+        "type": "command",
+        "command": "gate journal-entry"
+      },
+      "timeout": 10
+    }
+  ]
+}
+```
+
+- `gate journal-entry` is a small subcommand inside the same `gate` CLI (keeping one bin, per "no new dependencies/packages beyond what structure.md names") that reads whatever session-context JSON Kiro provides on stdin for the `Stop` trigger, derives the fields below, and appends one entry to `docs/kiro-journal.md`. It exits 0 unconditionally (a `Stop` hook's exit code only affects whether stdout is sent to context; there is nothing to block) — consistent with Requirement 9's silence on exit codes.
+
+### Fallback agent hook — `.kiro/hooks/deps-gate-agent.json` (Req 8.12, 8.13)
+
+Written now as the documented mitigation for "if a verified assumption fails for a surface" (Req 8.12); whether it is ever *active* depends on the first task's verification outcome, per Requirement 8.13's instruction to document per-surface enforcement strength in `docs/architecture.md`.
+
+```json
+{
+  "version": "v1",
+  "hooks": [
+    {
+      "name": "deps-gate-agent",
+      "trigger": "SessionStart",
+      "action": {
+        "type": "agent",
+        "prompt": "Before running any pip install, uv add, npm install/i, pnpm add, or yarn add command, run `gate <the exact command line>` first. If gate exits with code 2, do not run the install command: read gate's message, tell the user the evidence it printed, and propose gate's suggested successor to the user for confirmation rather than installing anything. If gate exits 0, proceed with the install."
+      }
+    }
+  ]
+}
+```
+
+- Trigger `SessionStart` (not `PreToolUse`) because an `agent`-type action injects a static prompt into context rather than gating a specific tool call; injecting it once at session start is the only way to make the instruction persistently visible without a per-call mechanism, and matches the documented `SessionStart` use case "Inject workspace-specific instructions into the agent's context." This hook is additive and inert when the primary `deps-gate.json` command hook is confirmed working on a surface — both can coexist, since a working hard block makes the soft prompt redundant but harmless.
+
+## Journal Entry Format
+
+`docs/kiro-journal.md`, append-only (Req 9.4). If the file does not exist, `gate journal-entry` creates it with a title line first (Req 9.5):
+
+```markdown
+# Kiro Journal
+
+```
+
+Then every entry, oldest first, is appended as:
+
+```markdown
+## 2025-06-02T14:03:11Z — IDE
+
+- **Spec / task:** mcp-gate / 8. Deps_Gate_Hook
+- **Prompt:** "wire the deps-gate hook to the gate CLI"
+- **Did:** Implemented `gate hook-check`, added `.kiro/hooks/deps-gate.json`, verified matcher fires on a shell tool call.
+- **Follow-up:** Confirm matcher name in kiro-cli; none observed yet.
+```
+
+- **Date/time:** `new Date().toISOString()` via the injected clock (Req 9.2's "date and time").
+- **Surface:** taken from the stdin event JSON if the first verification task finds a field that identifies it (e.g. a `surface` or `client` field); otherwise `"unknown"` per Req 9.3. The design does not invent a detection heuristic beyond reading whatever the event payload actually offers, since guessing would itself be an unverified assumption stacked on top of A1/A2.
+- **Spec / task:** read from the stdin event when the event identifies the active spec/task (e.g. during `spec-task-execution`); otherwise `"unknown"` (Req 9.3).
+- **Prompt:** the literal user prompt text for the turn if present on stdin (bounded with the same `plainText`/length-cap treatment as the block message, since this is free text written to a file); otherwise `"unknown"`.
+- **Did / Follow-up:** derived from whatever summary text the `Stop` event provides (e.g. a last-assistant-message-style field, matching the shape the docs show for `SubagentStop`'s `last_assistant_message`) when present; when the turn produced no file change and no detectable task progress, the entry still states `"Did: Nothing — no file change or task progress detected this turn."` (Req 9.6) rather than being omitted.
+- **Secrets:** `gate journal-entry` never writes the raw stdin JSON verbatim; it only writes the specific derived fields above, each passed through the same control-character-stripping used elsewhere, and it does not read or echo `process.env` (Req 9.7).
+- **Append-only:** implemented as `fs.appendFile`, never a read-modify-write of the whole file, so earlier entries cannot be altered by this code path (Req 9.4). One call to `gate journal-entry` per `Stop` event (Req 9.8) — the hook file itself has exactly one `hooks[]` entry for this trigger, so Kiro invokes it once per turn end.
+
+## MCP Server
+
+### Tool schemas
+
+```ts
+// tools/check-package.ts
+export const checkPackageInputSchema = {
+  type: 'object',
+  required: ['ecosystem', 'name'],
+  additionalProperties: false,
+  properties: {
+    ecosystem: { enum: ['pypi', 'npm'] },
+    name: { type: 'string', minLength: 1, maxLength: 214 },
+    version: { type: 'string' },
+  },
+} as const;
+
+export const checkPackageOutputSchema = {
+  type: 'object',
+  required: ['state', 'contaminated', 'ringCount', 'evidence'],
+  additionalProperties: false,
+  properties: {
+    state: { enum: ['alive', 'adrift', 'wreck', 'unknown'] },
+    contaminated: { type: 'boolean' },
+    ringCount: { enum: [0, 1, 2, 3] },
+    evidence: {
+      type: 'array',
+      items: {
+        type: 'object',
+        required: ['fact', 'source_url', 'observed_at'],
+        properties: {
+          fact: { type: 'string' },
+          source_url: { type: 'string', format: 'uri' },
+          observed_at: { type: 'string', format: 'date-time' },
+        },
+      },
+    },
+    successor: {
+      type: 'object',
+      properties: {
+        name: { type: 'string' },
+        source_url: { type: 'string', format: 'uri' },
+      },
+    },
+  },
+} as const;
+```
+
+```ts
+// tools/audit-manifest.ts
+export const auditManifestInputSchema = {
+  type: 'object',
+  required: ['kind'],
+  additionalProperties: false,
+  properties: {
+    kind: { enum: ['requirements.txt', 'package.json'] },
+    content: { type: 'string' },
+    path: { type: 'string' },
+  },
+  // exactly one of content/path is required — enforced in the handler, not expressible in plain JSON Schema draft-07 without oneOf; oneOf is used:
+  oneOf: [ { required: ['content'] }, { required: ['path'] } ],
+} as const;
+
+export const auditManifestOutputSchema = {
+  type: 'object',
+  required: ['result', 'markdown'],
+  additionalProperties: false,
+  properties: {
+    result: { $ref: '@necropolis/core/audit-schema.json' }, // reuses core-analysis's existing AuditResult JSON schema verbatim
+    markdown: { type: 'string' },
+  },
+} as const;
+```
+
+`result` reuses the exact `AuditResult` JSON Schema already defined and shipped by `core-analysis` (`packages/core/src/audit-schema.json`) rather than redefining it — the MCP server adds no new result shape, only a wrapper with `markdown` alongside it.
+
+### Registration and error handling
+
+```ts
+// server.ts
+const server = new McpServer({ name: 'necropolis-mcp', version: '0.0.1' });
+server.registerTool('check_package', { inputSchema: checkPackageInputSchema, outputSchema: checkPackageOutputSchema }, handleCheckPackage);
+server.registerTool('audit_manifest', { inputSchema: auditManifestInputSchema, outputSchema: auditManifestOutputSchema }, handleAuditManifest);
+await server.connect(new StdioServerTransport());
+```
+
+- Every `console.log`/debug output goes to `process.stderr` only; stdout is reserved exclusively for the JSON-RPC stdio transport, since the SDK's `StdioServerTransport` uses stdout as the wire protocol and any stray stdout write corrupts the stream (Req: "stdio logging to stderr only").
+- `handleCheckPackage`/`handleAuditManifest` wrap their body in try/catch; on a validation failure (bad ecosystem, unreadable `path`, invalid JSON schema) they return the SDK's tool-error result shape (`isError: true` with a plain-text content block) rather than throwing, so the server process itself never exits (Req 10.6).
+- `.kiro/settings/mcp.json`:
+
+```json
+{
+  "mcpServers": {
+    "necropolis-mcp": {
+      "command": "necropolis-mcp",
+      "args": []
+    }
+  }
+}
+```
+
+No secrets, tokens, or credentials — the server needs none, since PyPI, npm and OSV.dev are all unauthenticated public APIs (`tech.md`). `NECROPOLIS_FIXTURES` is read from the ambient environment the MCP client launches the server with, not stored in this file.
+
+- **Droppable:** removing `packages/mcp` entirely and the `necropolis-mcp` entry from `.kiro/settings/mcp.json` leaves `packages/gate`, `deps-gate.json` and `report-on-stop.json` untouched — neither hook nor the `gate` CLI imports anything from `packages/mcp`.
+
+## Correctness Properties
+
+*A property is a characteristic or behavior that should hold true across all valid executions of a system — essentially, a formal statement about what the system should do. Properties serve as the bridge between human-readable specifications and machine-verifiable correctness guarantees.*
+
+### Property 1: Command-line parsing is exact (completeness and soundness)
+
+*For any* command line generated from a list of valid pip, uv, npm, pnpm, or yarn install invocations (with valid packages, optional flags, and optional extra chained segments joined by `&&`, `||`, `;`, `|` or newline), `parseCommandLine` SHALL return exactly the set of packages named by Install_Commands in that line — no omission, no addition — regardless of the flags, quoting, or chaining used to build it.
+
+**Validates: Requirements 1.15**
+
+### Property 2: No Install_Command yields no Install_Request
+
+*For any* generated command line built with no `pip install`, `uv add`, `npm install`/`i`, `pnpm add`, or `yarn add` invocation anywhere in it, `parseCommandLine` SHALL return zero `Install_Request`s.
+
+**Validates: Requirements 1.16**
+
+### Property 3: Parser never throws
+
+*For any* string input, including binary-looking, malformed-quote, or arbitrarily nested substitution text, `parseCommandLine` SHALL return a `ParsedCommand` without throwing an exception.
+
+**Validates: Requirements 1.14**
+
+### Property 4: The parser never causes execution
+
+*For any* string input, including one containing `$(...)`, backticks, pipe characters, or shell metacharacters, running `parseCommandLine` SHALL produce no observable side effect (no process spawned, no file read or written, no environment variable read) — it is a pure string-to-data function.
+
+**Validates: Requirements 1.13**
+
+### Property 5: Validated names only reach a request
+
+*For any* extracted name string, `runGate` SHALL issue a registry lookup for that name only when the corresponding ecosystem validator (`validatePypiName` / `validateNpmName`) returns `ok: true`; for any name the validator rejects, no fetch is attempted for that `Install_Request` and the result is Fail_Open.
+
+**Validates: Requirements 2.3, 2.5**
+
+### Property 6: Verdict is a deterministic function of state and contamination
+
+*For any* list of `PackageCheck` state/contaminated pairs (with `state` drawn from `alive | adrift | wreck | unknown | invalid`), `GateResult.verdict` SHALL be `'block'` if and only if at least one pair has `state === 'wreck'` or `contaminated === true`, and SHALL be `'allow'` otherwise — independent of ordering of the list and independent of any other pair's value (fail-open-does-not-suppress-block / block-independent-of-order property, combining the former separate "fail-open never suppresses a block" and "verdict is order-independent" ideas into one comprehensive property).
+
+**Validates: Requirements 3.2, 3.3, 3.4, 3.5, 3.8, 4.4**
+
+### Property 7: Core state `unknown` or an internal error never blocks alone
+
+*For any* single package whose Core lookup returns state `unknown`, or any run of `runGate` that encounters an internal exception, the resulting verdict for that package/run SHALL be `allow`, with a Note recorded.
+
+**Validates: Requirements 4.1, 4.2, 4.3**
+
+### Property 8: Cache round-trip within TTL
+
+*For any* URL and response body, writing the pair to `FileCache` and immediately reading it back SHALL return the same body text, and SHALL continue to do so for any simulated clock time strictly less than 24 hours after the write, and SHALL return a miss (`undefined`) for any simulated clock time at or beyond 24 hours after the write.
+
+**Validates: Requirements 6.1, 6.2**
+
+### Property 9: Output never contains an unvalidated URL or an unescaped control character
+
+*For any* `GateResult` whose evidence/successor URLs include at least one value that is not an accepted `https:`/`http:` canonical URL, `renderBlockMessage` and `renderJson` SHALL either omit that URL or replace it with the literal text `(link withheld)`, and for any registry-supplied text containing control characters, the rendered message SHALL contain no control character and SHALL be truncated at the configured maximum line length.
+
+**Validates: Requirements 5.7, 5.8**
+
+### Redundancy Review
+
+- A property stating "the parser is sound" (never invents a package) and a separate property stating "the parser is complete" (never misses a package) are combined into **Property 1**, since both halves are verified by the same generator-and-check shape (generate known packages, assert the returned set equals them exactly) and splitting them would duplicate the test harness for no additional coverage.
+- An early draft considered a standalone "block implies wreck-or-contaminated" property and a separate "allow implies neither" property; these are the two directions of the same biconditional and are combined into Property 6.
+- "Fail-open never suppresses a block from another package" and "verdict does not depend on list order" were drafted separately but are both instances of "the verdict is a pure, order-independent fold over per-package booleans" — combined into **Property 6** rather than kept as Property 6 and a Property 10.
+- Requirements 2.1/2.2 (the `PypiValidName`/`NpmValidName` grammars themselves) are better covered by acceptance-style unit tests with concrete valid/invalid name examples per ecosystem (edge cases: leading dot, 215-char name, uppercase scope) than by a standalone property, since the grammars are finite, well-known specs rather than a behavior that varies meaningfully with unbounded input shape; Property 5 covers the *behavioral* consequence (invalid names never reach a request), which is the testable property, while the grammar correctness itself is exercised by the unit test table in Testing Strategy.
+- Requirement 5.6 ("dead" only on explicit signal) is an example/lookup-table property (one epitaph-style template per `wreckReason`), already fully covered by `core-analysis`'s own epitaph correctness properties; `mcp-gate` only forwards Core's `wreckReason`/label into its own template table, so this is unit-tested here (one example per row of the state-label table) rather than re-proven as a PBT property.
+- Journal formatting (Requirement 9) and MCP schema conformance are UI/IO-shaped (fixed template, fixed JSON Schema) with no "for all inputs" structure beyond what's already covered by Property 9's escaping property — handled by example-based and schema-validation tests, not additional PBT properties.
+
+## Error Handling
+
+| Failure | Boundary | Outcome |
+|---|---|---|
+| Unrecognised command-line shape (no Install_Command) | `parseCommandLine` | Empty `requests`, empty `notes` (Req 1.10) |
+| Flag/path/URL/VCS/archive/unresolved argument | `parseCommandLine` | Argument skipped, `Note` recorded with reason (Req 1.8, 1.9, 1.11); ordinary flags skipped silently (Req 1.7) |
+| Invalid package name for its ecosystem | `validate-name.ts` → `gate.ts` | No registry request; Note with rejected name; Fail_Open for that request (Req 2.3) |
+| Invalid exact version for its ecosystem | `validate-name.ts` | Version discarded, name-only lookup, Note (Req 2.4) |
+| Registry 404 / timeout / malformed response for one package | Forwarded from `core`'s `checkPackage` (already handled inside `core-analysis`) | State `unknown`; Fail_Open for that package; other packages unaffected (Req 4.1, 4.2) |
+| `FileCache` directory cannot be created/read/written | `file-cache.ts` constructor / `get`/`set` try-catch | No-op cache behaviour, one Note, no crash (Req 6.3) |
+| Fixture mode: no fixture for a requested URL | `FixtureNotFoundError` surfaces through `checkPackage`, caught the same as any registry failure | State `unknown`, Fail_Open, Note names the missing URL (Req 6.6) |
+| Any other internal exception inside `runGate` | top-level try/catch in `runGate` | `verdict: 'allow'`, `internalError` set, Note printed, exit 0 (Req 4.3) |
+| `gate check` with unsupported ecosystem / `gate audit` with bad manifest path | `cli.ts` argument validation | Usage message on stderr, exit 1 (Req 7.4) |
+| `gate audit` manifest with over 150 packages | Forwarded from `core`'s `audit()` warning | Printed as part of the Markdown report, unchanged from `core-analysis` (Req 7.5) |
+| MCP tool called with invalid input or unreadable `path` | `errors.ts` in each tool handler | Tool error result (`isError: true`, plain-text message); server process keeps running (Req 10.6) |
+| Hook process itself is killed by the hook timeout | Outside the gate process's control | **Known gap** — documented in Risks below, not claimed as handled |
+
+## Testing Strategy
+
+**Framework:** Vitest + fast-check, identical toolchain to `core-analysis` (`tech.md`). Tests sit next to code as `*.test.ts` in both `packages/gate` and `packages/mcp` (`structure.md`). No test issues a real network request; any fixture-mode test that would need a URL with no fixture file fails with `FixtureNotFoundError` naming that URL (same guarantee `core-analysis` already provides and that this spec's Requirement 6.8 restates for the Gate).
+
+### Property-based tests (fast-check, ≥100 iterations each)
+
+| Property | Generator sketch | File |
+|---|---|---|
+| 1. Parsing exactness | `fc.array` of records `{ tool: 'pip'|'uv'|'npm'|'pnpm'|'yarn', packages: fc.array(validPackageArb), flags: fc.array(flagArb), joiner: fc.constantFrom('&&','||',';','|','\n') }`, rendered to text, then parsed | `parse-command.test.ts` |
+| 2. No-Install_Command → empty | `fc.array(fc.oneof(nonInstallWordArb, flagArb))` joined into a line with no recognised tool+subcommand pair | `parse-command.test.ts` |
+| 3. Parser never throws | `fc.string()` plus a dedicated "hostile" generator mixing quotes, `$(`, backticks, NUL bytes | `parse-command.test.ts` |
+| 4. No execution side effect | Same hostile generator, asserting no spy on `child_process`/`fs` fires (spies installed, parser called, spies asserted un-called) | `parse-command.test.ts` |
+| 5. Validated names only | `fc.array(fc.oneof(validNameArb, invalidNameArb))`, asserting the mock fetch is called only for names where the validator returned `ok: true` | `gate.test.ts` (fetch mocked) |
+| 6. Verdict determinism | `fc.array(fc.record({ state: fc.constantFrom('alive','adrift','wreck','unknown','invalid'), contaminated: fc.boolean() }))`, all permutations via `fc.shuffledSubarray`-style shuffling | `gate.test.ts` |
+| 7. Unknown/internal-error fail-open | `fc.constantFrom('unknown')` state plus a fault-injection generator that throws at a random point inside a stubbed Core call | `gate.test.ts` |
+| 8. Cache TTL round-trip | `fc.string()` url/body pairs plus `fc.integer()` offsets around the 24h boundary, using an injected fake clock | `file-cache.test.ts` |
+| 9. Output escaping | `fc.string()` injected into evidence `fact`/`source_url` fields, including control characters and non-http(s) URLs | `render.test.ts` |
+
+Tag format, e.g.:
+```ts
+// Feature: mcp-gate, Property 1: Command-line parsing is exact (completeness and soundness)
+```
+
+### Unit / example tests
+
+- `parse-command.test.ts`: one example per Install_Command shape in the grammar (`pip install flask==2.3.3`, `uv add 'requests[socks]>=2'`, `npm install left-pad@1.3.0`, `pnpm add @scope/pkg@^2`, `yarn add express`), each of the skip categories (flag, local path, `file:`, VCS ref, archive, URL, `$(...)`, backtick), `sudo`/env-prefix tolerance, and the zero-package case.
+- `validate-name.test.ts`: PEP 503/508 edge cases (leading dot rejected, dots/underscores/dashes collapsed, uppercase accepted then normalised) and npm edge cases (214-char boundary, scoped name, uppercase rejected).
+- `gate.test.ts`: one example per row of the state/contamination → block table; the `request`/`nose` demo block case and the `undici` demo allow case from Req 8.9–8.10, run against fixtures.
+- `render.test.ts`: one example per state-label row; the "dead" word never appears anywhere in generated output across all example cases (a grep-style assertion over all rendered fixtures).
+- `file-cache.test.ts`: corrupt-file-is-a-miss, unwritable-directory-falls-back-to-no-op, atomic-write-survives-a-simulated-crash-mid-write (write partial `.tmp` file, assert `get` still returns the previous valid entry, not the partial one).
+- `fixture-fetch` reuse: `gate`/`mcp` tests reuse `core-analysis`'s existing fixture files directly (no duplicate fixture set) by injecting `fixtureMode: true` the same way `audit.fixture.test.ts` does.
+- `journal.test.ts`: append-only (write twice, assert earlier entry byte-for-byte unchanged), missing-file creates title line first, unknown-field fallback, no-secret-leak assertion (env var deliberately set in test, asserted absent from written entry).
+
+### Hook contract verification (manual, not unit-testable)
+
+The first implementation task (per the requirements' "Assumptions about the Kiro hook contract") runs `deps-gate.json` with a diagnostic `command` (e.g. `cat > /tmp/hook-debug.json; exit 0`) in both the IDE and a `kiro-cli` session, triggers a real shell-tool call, inspects the captured stdin JSON, and records the actual field names, the matcher behaviour of `"shell"`, and the blocking exit code observed, in `docs/kiro-journal.md`, updating the Introduction's assumptions in `requirements.md` to match. This step cannot be a Vitest test since it depends on the live Kiro runtime; it is explicitly a manual verification task, not a gap in automated coverage of `gate`'s own logic.
+
+### MCP server testing
+
+`packages/mcp`'s tool handlers are tested **in-process** using the MCP SDK's in-memory/linked transport pair (client and server connected directly in the test process, no `spawn`) against `fixtureMode: true` — this avoids spawning a subprocess for every test while still exercising the real `McpServer`/`registerTool` wiring and JSON Schema validation path. One additional smoke test spawns the actual `bin/necropolis-mcp.js` as a child process over real stdio (fixture mode, one `check_package` call, one `audit_manifest` call) to confirm the shebang/bin entry and the stdout-is-protocol-only discipline hold end-to-end; this single spawned test is deliberately kept to one or two calls given the "high-cost operations" guidance (process spawn cost), not run per-property.
+
+## Risks and Open Questions
+
+1. **Hook stdin field names are unverified (A1/A2).** The design's `hook-check` subcommand and the field names it reads are a best-effort guess grounded in the one documented example (`PermissionRequest`'s `tool_input`); the first task may find the shell tool's command line lives under a different key (e.g. nested differently per surface), requiring a small adjustment to `hook-check` only — the rest of the Gate (parsing, validation, verdict, rendering) is unaffected since it only consumes a plain `commandLine: string` once extracted.
+2. **A hook *timeout* (external kill) cannot be made Fail-Open by the gate process itself.** If `gate hook-check` is killed by Kiro's own timeout enforcement rather than exiting on its own, the design cannot guarantee an "allow" outcome — this is called out as a known gap rather than papered over; mitigation is keeping the 15-second hook timeout comfortably above the 10-second per-request Core timeout plus process-start overhead, and recording real-world timing in the Journal during verification.
+3. **`checkPackage` is a new `core-analysis` export, not yet implemented.** This design treats it as an addition to `packages/core` that must land (or already exist) before `mcp-gate` tasks can call it; if `core-analysis`'s tasks are already closed, the `mcp-gate` implementation plan must add this file under the same SPDX header and testing conventions as the rest of `core`, which is a cross-spec dependency worth flagging explicitly to whoever sequences the task lists.
+4. **`matcher: "shell"` may not exist or may not cover `kiro-cli`'s tool name.** If verification finds no `shell` category match, the fallback is an explicit regex matcher (e.g. `^(execute_bash|...)$`) covering every verified tool name per surface, which Req 8.1 already anticipates ("a matcher that covers the name of the shell-executing tool ... as verified under assumption A3").
+5. **Two small Node-only file-cache implementations (one in `gate`, one in `mcp`) are intentionally duplicated** rather than factored into a shared package, to avoid adding a package `structure.md` does not name; if a third consumer ever needs the same cache, that would be the trigger to revisit, not now.
