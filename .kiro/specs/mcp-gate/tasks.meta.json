@@ -140,6 +140,34 @@
         "chatSessionId": "sess_e57291bf-3cef-41f2-bde4-847f0579ef32",
         "timestamp": 1796215708014
       }
+    ],
+    "7.1 Implement `packages/gate/src/file-cache.ts` exporting `makeFileCache(cacheDir?)`": [
+      {
+        "executionId": "9cc992b1-1768-4b55-8634-e44a65a0e4e8",
+        "chatSessionId": "sess_3e0e852a-7255-4c1f-8d9f-f91699f3c033",
+        "timestamp": 1796224245784
+      }
+    ],
+    "7.3 Add live mode to `node-deps.ts` and the `gate audit` subcommand": [
+      {
+        "executionId": "9cc992b1-1768-4b55-8634-e44a65a0e4e8",
+        "chatSessionId": "sess_3e0e852a-7255-4c1f-8d9f-f91699f3c033",
+        "timestamp": 1796224335017
+      }
+    ],
+    "8.1 Implement `packages/gate/src/journal.ts` and the `journal-entry` subcommand in `cli.ts`": [
+      {
+        "executionId": "9cc992b1-1768-4b55-8634-e44a65a0e4e8",
+        "chatSessionId": "sess_3e0e852a-7255-4c1f-8d9f-f91699f3c033",
+        "timestamp": 1796224539369
+      }
+    ],
+    "8.2 Create `.kiro/hooks/report-on-stop.json`": [
+      {
+        "executionId": "9cc992b1-1768-4b55-8634-e44a65a0e4e8",
+        "chatSessionId": "sess_3e0e852a-7255-4c1f-8d9f-f91699f3c033",
+        "timestamp": 1796224699081
+      }
     ]
   }
 }

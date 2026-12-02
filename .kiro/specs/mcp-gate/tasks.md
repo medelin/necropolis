@@ -163,7 +163,7 @@ The hook contract was verified by an external probe on 2 December 2026 (task 1, 
     - _Requirements: 8.11, 8.12, 8.13_
 
 - [ ] 7. Live mode and file cache
-  - [ ] 7.1 Implement `packages/gate/src/file-cache.ts` exporting `makeFileCache(cacheDir?)`
+  - [x] 7.1 Implement `packages/gate/src/file-cache.ts` exporting `makeFileCache(cacheDir?)`
     - One file per URL named `<sha256-hex(url)>.json` in `~/.cache/necropolis/` holding `{ url, storedAt, ttlMs, body }`; atomic write via temporary file and `rename`; entry valid for 24 hours by the injected clock; corrupt, missing or expired files are a miss
     - If the directory cannot be created, return a no-op cache and report that so the caller can add a Note
     - Unit tests in `file-cache.test.ts` with a temporary directory and a fake clock: hit within 24 h, miss at 24 h, corrupt file is a miss, unwritable directory falls back to the no-op cache, a partial `.tmp` file never shadows a valid entry
@@ -175,21 +175,21 @@ The hook contract was verified by an external probe on 2 December 2026 (task 1, 
     - File: `packages/gate/src/file-cache.property.test.ts`
     - **Validates: Requirements 6.1, 6.2**
 
-  - [ ] 7.3 Add live mode to `node-deps.ts` and the `gate audit` subcommand
+  - [x] 7.3 Add live mode to `node-deps.ts` and the `gate audit` subcommand
     - When `NECROPOLIS_FIXTURES` is not `1`: Node `fetch`, system clock and `makeFileCache()`; a cache Note when the directory is unusable. When it is `1`: no `FileCache` is created, read or written.
     - `gate audit <path>`: only `requirements.txt` or `package.json` file names; read the file, call Core `audit()`, print `renderMarkdown`; print the Core 150-package warning when present; a missing, unreadable or unsupported path → usage on stderr, exit 1
     - Tests in `cli.audit.test.ts` (fixture mode, the sample manifests in `fixtures/`) and `node-deps.test.ts` with an injected fake `fetch` proving: fixture mode never touches the cache directory, and live mode answers a repeated URL from the cache without a second fetch. No test reaches the network.
     - _Requirements: 6.1, 6.2, 6.3, 6.4, 6.5, 7.2, 7.4, 7.5_
 
 - [ ] 8. `report-on-stop` hook
-  - [ ] 8.1 Implement `packages/gate/src/journal.ts` and the `journal-entry` subcommand in `cli.ts`
+  - [x] 8.1 Implement `packages/gate/src/journal.ts` and the `journal-entry` subcommand in `cli.ts`
     - The `Stop` event shape is NOT verified (A6), so this sub-task reads no field of the event. It still reads stdin, writes one entry in the design's "Journal Entry Format" with the ISO timestamp from the injected clock and `"unknown"` for the surface, spec/task, prompt, what was done and follow-up (Requirement 9.3), and always exits 0.
     - Create `docs/kiro-journal.md` with the title `# Kiro Journal` if missing; append only (`appendFile`); never write the raw event or any environment value. The journal path is a parameter so tests use a temporary directory.
     - Add an opt-in `--record-event <path>` flag that copies stdin to the given file, for the manual capture in 8.3. It is never used by the hook file.
     - Tests in `journal.test.ts`: append leaves earlier bytes unchanged, missing file gets the title line, every field is `unknown` for an arbitrary event, an environment variable set in the test never appears in the output, malformed stdin still appends an entry and exits 0
     - _Requirements: 9.2, 9.3, 9.4, 9.5, 9.7, 9.9_
 
-  - [ ] 8.2 Create `.kiro/hooks/report-on-stop.json`
+  - [x] 8.2 Create `.kiro/hooks/report-on-stop.json`
     - Name `report-on-stop`, trigger `Stop`, action type `command` with `node packages/gate/bin/gate.js journal-entry`, timeout 10, exactly one hook entry. Same file format as the verified `deps-gate.json`; the `Stop` trigger itself is unverified until 8.3.
     - Add a test that parses the file and asserts name, trigger, action type, command and the single-entry shape
     - Do not edit `.gitignore`. Create no fallback agent hook.

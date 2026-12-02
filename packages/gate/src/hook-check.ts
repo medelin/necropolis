@@ -17,7 +17,12 @@ type RunGate = (commandLine: string, deps: CoreDeps) => Promise<GateResult>;
 export interface HookCheckSeams {
   /** Replaces the dynamic load of gate.js. Tests use it to inject a load failure. */
   loadRunGate?: () => Promise<RunGate>;
+  /** Overall deadline for the registry work, in ms. Default 10 s, under the 15 s hook timeout. */
+  deadlineMs?: number;
 }
+
+/** Overall deadline of the hook-check path (the hook timeout is 15 s). */
+export const HOOK_DEADLINE_MS = 10_000;
 
 function lines(text: string): string {
   return text.endsWith('\n') ? text : `${text}\n`;
@@ -65,7 +70,21 @@ export async function runHookCheck(ctx: Ctx, seams?: HookCheckSeams): Promise<nu
     const loadRunGate: () => Promise<RunGate> =
       seams?.loadRunGate ?? (async () => (await import('./gate.js')).runGate);
     const runGate = await loadRunGate();
-    const result = await runGate(input.commandLine, await ctx.deps());
+    const deps = await ctx.deps();
+    // Fail open on a slow registry: after the deadline, cancel what is in flight and allow.
+    const work = runGate(input.commandLine, deps);
+    work.catch(() => {}); // a late rejection after the deadline is not an error
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const deadline = new Promise<'timeout'>((resolve) => {
+      timer = setTimeout(() => resolve('timeout'), seams?.deadlineMs ?? HOOK_DEADLINE_MS);
+    });
+    const result = await Promise.race([work, deadline]);
+    clearTimeout(timer);
+    if (result === 'timeout') {
+      (deps as { abort?: () => void }).abort?.();
+      ctx.err(lines('necropolis: registry lookup timed out (no signal); install not checked, allowed'));
+      return 0;
+    }
     const { renderAllowNotes, renderBlockMessage } = await import('./render.js');
     if (result.verdict === 'block') {
       ctx.err(lines(renderBlockMessage(result)));

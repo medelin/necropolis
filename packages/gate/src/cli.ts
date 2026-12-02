@@ -9,6 +9,7 @@
 import type { Clock, CoreDeps } from '@necropolis/core';
 import type { GateResult } from './types.js';
 import { hookCheck } from './hook-check.js';
+import { auditCommand, AUDIT_USAGE } from './audit-cmd.js';
 
 // gate.js, node-deps.js and render.js pull in the Core. They are imported
 // dynamically, only on the paths that need them, so `hook-check` for a
@@ -22,15 +23,20 @@ export interface CliIo {
   readStdin?: () => Promise<string>;
   stdout?: (text: string) => void;
   stderr?: (text: string) => void;
+  cwd?: string;
 }
 
 export interface Ctx {
   args: string[];
   json: boolean;
-  deps: () => Promise<CoreDeps>;
+  deps: (opts?: { requestTimeoutMs?: number }) => Promise<CoreDeps>;
   readStdin: () => Promise<string>;
   out: (text: string) => void;
   err: (text: string) => void;
+  /** Injected environment, clock and working directory (used by journal-entry). */
+  env?: Record<string, string | undefined>;
+  clock?: Clock;
+  cwd?: string;
 }
 
 export type Subcommand = (ctx: Ctx) => Promise<number>;
@@ -40,6 +46,7 @@ export const USAGE = [
   '  gate "<command line>" [--json]       check the install commands inside a command line',
   '  echo "<command line>" | gate [--json] same, command line on stdin',
   '  gate check <pypi|npm> <name>[@version] [--json]',
+  AUDIT_USAGE,
 ].join('\n');
 
 const ECOSYSTEMS = new Set(['pypi', 'npm']);
@@ -112,8 +119,14 @@ const checkSubcommand: Subcommand = async (ctx) => {
 };
 
 const SUBCOMMANDS: Record<string, Subcommand> = {
+  audit: auditCommand,
   check: checkSubcommand,
   'hook-check': hookCheck,
+  // Always exits 0; it never reads a field of the Stop event (A6).
+  'journal-entry': async (ctx) => {
+    const { journalEntry } = await import('./journal.js');
+    return journalEntry(ctx);
+  },
 };
 
 export async function runCli(io: CliIo): Promise<number> {
@@ -123,11 +136,27 @@ export async function runCli(io: CliIo): Promise<number> {
   const positional = io.argv.filter((a) => a !== '--json');
   const json = positional.length !== io.argv.length;
   const readStdin = io.readStdin ?? readProcessStdin;
-  const deps = async (): Promise<CoreDeps> => {
+  const deps = async (opts?: { requestTimeoutMs?: number }): Promise<CoreDeps> => {
     const { makeNodeDeps } = await import('./node-deps.js');
-    return makeNodeDeps(io.clock ? { env, clock: io.clock } : { env });
+    const nodeDeps = makeNodeDeps({
+      env,
+      ...(io.clock ? { clock: io.clock } : {}),
+      ...(opts?.requestTimeoutMs !== undefined ? { requestTimeoutMs: opts.requestTimeoutMs } : {}),
+    });
+    for (const note of nodeDeps.notes) err(lines(`necropolis: ${note}`));
+    return nodeDeps;
   };
-  const ctx: Ctx = { args: positional, json, deps, readStdin, out, err };
+  const ctx: Ctx = {
+    args: positional,
+    json,
+    deps,
+    readStdin,
+    out,
+    err,
+    env,
+    ...(io.clock ? { clock: io.clock } : {}),
+    ...(io.cwd !== undefined ? { cwd: io.cwd } : {}),
+  };
 
   try {
     const first = positional[0];
