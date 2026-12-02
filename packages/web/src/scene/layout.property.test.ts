@@ -4,6 +4,7 @@ import { describe, it, expect } from 'vitest';
 import fc from 'fast-check';
 import type { AuditResult, ScoredPackage, State } from '@necropolis/core';
 import { layout, type LayoutVariant, type SceneObject } from './layout.js';
+import { visibleLabelBoxes } from './shapes.js';
 
 const STATES: State[] = ['alive', 'adrift', 'wreck', 'unknown'];
 
@@ -13,7 +14,10 @@ function makePackage(i: number, state: State, contaminated: boolean, nameSeed: s
     state,
     contaminated,
     ringCount: contaminated ? 1 : 0,
-    advisoryCount: contaminated ? 1 : 0,
+    advisoryCount: contaminated ? 1 + ((i * 37) % 150) : 0,
+    // Dates and signals give every state its longest label ("silent since 2021", "last release 2021").
+    lastPublishedAt: state === 'unknown' ? undefined : '2021-05-01T00:00:00Z',
+    ...(state === 'wreck' ? { wreckReason: 'deprecated' as const } : {}),
     evidence: [],
     epitaph: '',
   };
@@ -37,7 +41,7 @@ function makeResult(specs: Array<{ state: State; contaminated: boolean; seed: st
 const specArb = fc.record({
   state: fc.constantFrom(...STATES),
   contaminated: fc.boolean(),
-  seed: fc.stringMatching(/^[a-z0-9_.-]{0,12}$/),
+  seed: fc.oneof(fc.stringMatching(/^[a-z0-9_.-]{0,12}$/), fc.stringMatching(/^[a-z0-9_.-]{30,40}$/)),
 });
 
 /** Mixed distribution, 0 to 150 packages. */
@@ -85,7 +89,7 @@ function allObjects(result: AuditResult, variant: LayoutVariant) {
   return { lay, objects: lay.bands.flatMap((b) => b.objects) };
 }
 
-describe('Property 1: placement never overlaps and never leaves the viewBox', () => {
+describe('Property 1: placement never overlaps (objects and labels) and never leaves the viewBox', () => {
   for (const variant of ['wide', 'narrow'] as const) {
     it(`no overlap and inside the viewBox (${variant})`, () => {
       fc.assert(
@@ -108,6 +112,33 @@ describe('Property 1: placement never overlaps and never leaves the viewBox', ()
               const overlaps = a.l < b.r - EPS && b.l < a.r - EPS && a.t < b.b - EPS && b.t < a.b - EPS;
               if (overlaps) {
                 throw new Error(`${objects[i].pkg.entry.name} overlaps ${objects[j].pkg.entry.name}`);
+              }
+            }
+          }
+        }),
+        { numRuns: 100 },
+      );
+    });
+
+    it(`no two visible labels overlap and all stay inside the viewBox (${variant})`, () => {
+      fc.assert(
+        fc.property(resultArb, (result) => {
+          const { lay, objects } = allObjects(result, variant);
+          const boxes = objects.flatMap((o) =>
+            visibleLabelBoxes(o.pkg, o).map((b) => ({ ...b, owner: o.pkg.entry.name })),
+          );
+          for (const b of boxes) {
+            expect(b.left).toBeGreaterThanOrEqual(-EPS);
+            expect(b.top).toBeGreaterThanOrEqual(-EPS);
+            expect(b.right).toBeLessThanOrEqual(lay.width + EPS);
+            expect(b.bottom).toBeLessThanOrEqual(lay.height + EPS);
+          }
+          for (let i = 0; i < boxes.length; i++) {
+            const a = boxes[i];
+            for (let j = i + 1; j < boxes.length; j++) {
+              const b = boxes[j];
+              if (a.left < b.right - EPS && b.left < a.right - EPS && a.top < b.bottom - EPS && b.top < a.bottom - EPS) {
+                throw new Error(`label of ${a.owner} overlaps label of ${b.owner}`);
               }
             }
           }

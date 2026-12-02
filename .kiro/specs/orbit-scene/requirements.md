@@ -169,10 +169,11 @@ Out of scope: share links, JSON export, any backend or account, and any AI model
 5. WHEN a Scored_Package has state `wreck` and an Explicit_Signal, THE Scene SHALL draw a hull broken in two, three debris pieces and a buoy plate with a `--spectre` glow, labelled "last release <year>".
 6. WHEN a Scored_Package has state `wreck` and no Explicit_Signal, THE Scene SHALL draw the wreck with a dashed outline and the label "presumed lost".
 7. WHEN a Scored_Package has state `unknown`, THE Scene SHALL draw a probe outline with a "?" and the label "no signal".
-8. WHEN a Scored_Package is contaminated, THE Scene SHALL overlay Contamination_Rings and a badge with the advisory count, labelled "<N> advisories", on its Scene_Object regardless of state.
+8. WHEN a Scored_Package is contaminated, THE Scene SHALL overlay Contamination_Rings and a badge with the advisory count, labelled "<N> advisories", or "1 advisory" when the count is 1 (singular and plural wording follow the count), on its Scene_Object regardless of state.
 9. THE Scene SHALL draw 1 ring for 1 or 2 advisories, 2 rings for 3 to 5 advisories, 3 rings for 6 or more advisories and no ring for 0 advisories.
 10. THE Scene SHALL distinguish every state by its own shape and its own text label, not by colour alone.
-11. WHEN a package name is longer than 16 characters, THE Scene SHALL truncate the displayed name with an ellipsis and SHALL keep the full name in the accessible description, the tooltip and the Manifest_View.
+11. WHEN a package name is longer than the label width of its slot (at most 16 characters), THE Scene SHALL truncate the displayed name with an ellipsis and SHALL keep the full name in the accessible description, the tooltip and the Manifest_View. The label width of a slot is derived from its column pitch, so a dense row shows a shorter name than a sparse one.
+12. THE Scene SHALL draw the release line and the advisory line of a Scene_Object only when the whole line fits the label width of its slot and the row pitch leaves room for three lines; a line left out remains available in the tooltip, the accessible description and the Manifest_View.
 12. THE Scene SHALL use the colour tokens of `design-system.md` for all fills and strokes.
 13. THE Web_App SHALL bundle the Cinzel and IBM Plex Mono fonts and SHALL request no font from a third-party server.
 14. THE Scene SHALL render each text label at 13 px or larger.
@@ -189,7 +190,7 @@ Out of scope: share links, JSON export, any backend or account, and any AI model
 1. THE Scene SHALL place `alive` packages in the band "In formation", `adrift` packages in the band "Adrift", `wreck` packages in the band "Wreck" on the graveyard orbit, and `unknown` packages in the separate row "No signal".
 2. THE Scene SHALL show for each band a label with the band name and the number of objects in the band, positioned at the left of the band.
 3. THE Scene SHALL draw a dark planet arc rising from the bottom edge with a thin `--spectre` glow, and SHALL place the graveyard orbit just above the arc.
-4. WHEN the audit completes, THE Web_App SHALL show above the Scene a text summary of the form "15 packages: 9 in formation, 3 adrift, 3 wrecks, 2 contaminated".
+4. WHEN the audit completes, THE Web_App SHALL show above the Scene a text summary of the form "15 packages: 9 in formation, 3 adrift, 3 wrecks, 2 contaminated", followed by ", N no signal" when N packages are unknown, and with singular forms for a count of 1.
 5. WHEN the audit completes, THE Web_App SHALL announce the text summary through an `aria-live` region.
 6. WHEN a band contains no object, THE Scene SHALL still show the band label with the counter 0.
 
@@ -205,6 +206,7 @@ Out of scope: share links, JSON export, any backend or account, and any AI model
 2. THE Layout_Engine SHALL assign slots from the object count of the band and add a small offset derived from a checksum of the package name.
 3. FOR ALL Audit_Result values with 150 packages or fewer, THE Layout_Engine SHALL produce positions such that no two Scene_Objects overlap.
 4. FOR ALL Audit_Result values with 150 packages or fewer, THE Layout_Engine SHALL produce positions such that every Scene_Object lies fully inside the ViewBox.
+   - FOR ALL such values, no two labels visible at rest overlap and every such label lies inside the ViewBox. Label width is estimated as the character count times 8 units (the documented per-character width of the 13-unit monospace label). Labels of objects in a band with more than 60 objects show only on focus or hover and are exempt.
 5. FOR ALL Audit_Result values, THE Layout_Engine SHALL produce identical positions for identical input (determinism).
 6. THE Layout_Engine SHALL draw each Scene_Object at 56 px with a hit area of at least 44 px.
 7. WHEN a band contains more than 60 objects, THE Layout_Engine SHALL draw the objects of that band at 32 px and THE Scene SHALL show their names while the object has keyboard focus.

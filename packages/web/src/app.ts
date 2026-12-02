@@ -8,7 +8,9 @@ import { SAMPLE_CAPTURED_AT, liveDeps } from './modes';
 import { runSample } from './sample';
 import { buildScene } from './scene/scene';
 import type { LayoutVariant } from './scene/layout';
+import { createSummaryRegion } from './summary';
 import { renderTable } from './table/table';
+import { createViewToggle } from './view';
 
 export interface AppOptions {
   /** Builds the live-mode dependencies. Defaults to `liveDeps` (global fetch). */
@@ -43,6 +45,7 @@ export function mountApp(root: HTMLElement, options: AppOptions = {}): AppHandle
   });
   const textLabel = el('label', { for: 'manifest-text' }, 'Or paste a manifest');
   const scanButton = el('button', { type: 'button', id: 'scan' }, 'Scan the orbit');
+  const summary = createSummaryRegion(root.ownerDocument);
   const sampleLink = el('a', { href: '#sample', id: 'try-sample' }, 'Try the ghost fleet sample');
 
   // --- Output regions ---------------------------------------------------------
@@ -54,6 +57,10 @@ export function mountApp(root: HTMLElement, options: AppOptions = {}): AppHandle
   const warnings = el('ul', { id: 'warnings' });
   warningsRegion.appendChild(warnings);
   const view = el('div', { id: 'view' });
+  const sceneView = el('section', { id: 'scene-view', 'aria-label': 'Scene' });
+  const manifestView = el('section', { id: 'manifest-view', 'aria-label': 'Manifest', tabindex: '-1' });
+  view.append(sceneView, manifestView);
+  const toggle = createViewToggle(sceneView, manifestView);
 
   let running: Promise<void> = Promise.resolve();
 
@@ -78,8 +85,10 @@ export function mountApp(root: HTMLElement, options: AppOptions = {}): AppHandle
   function showResult(result: AuditResult): void {
     shown = result;
     warnings.replaceChildren(...result.warnings.map((w) => el('li', {}, w)));
+    summary.update(result);
     renderScene();
-    view.replaceChildren(sceneHost, renderTable(result));
+    sceneView.replaceChildren(sceneHost);
+    manifestView.replaceChildren(renderTable(result));
   }
 
   function clearMessages(): void {
@@ -165,8 +174,40 @@ export function mountApp(root: HTMLElement, options: AppOptions = {}): AppHandle
   const intro = el('p');
   intro.appendChild(sampleLink);
   const controls = el('div', { id: 'controls' });
-  controls.append(fileLabel, fileInput, textLabel, textArea, scanButton);
+  controls.append(textLabel, textArea);
+
+  // Header: the static page (index.html) provides skip link, logo and `#header-controls`; a bare root
+  // (tests, embedding) gets the same chrome built here.
+  const doc = root.ownerDocument;
+  let headerControls = doc.getElementById('header-controls');
+  let skipLink = doc.getElementById('skip-link');
+  let motionSlot = doc.getElementById('motion-slot');
+  const chrome: Node[] = [];
+  if (!headerControls || !skipLink || !motionSlot) {
+    skipLink = el('a', { id: 'skip-link', class: 'skip-link', href: '#manifest-view' }, 'Skip to table view');
+    motionSlot = el('div', { id: 'motion-slot', class: 'motion-slot' });
+    headerControls = el('div', { id: 'header-controls', class: 'header-controls' });
+    headerControls.appendChild(motionSlot);
+    const header = el('header', { class: 'site-header' });
+    header.append(el('h1', { class: 'logo' }, 'Necropolis'), headerControls);
+    chrome.push(skipLink, header);
+  }
+  const fileGroup = el('div', { class: 'file-group' });
+  fileGroup.append(fileLabel, fileInput);
+  // Order in the header: file input, scan, view toggle, then the Motion toggle slot (task 10).
+  headerControls.insertBefore(fileGroup, motionSlot);
+  headerControls.insertBefore(scanButton, motionSlot);
+  headerControls.insertBefore(toggle.element, motionSlot);
+
+  skipLink.addEventListener('click', (event) => {
+    event.preventDefault();
+    toggle.set('manifest');
+    manifestView.focus();
+  });
+
   root.append(
+    ...chrome,
+    summary.element,
     intro,
     controls,
     scanStatus,

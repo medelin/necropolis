@@ -9,13 +9,13 @@
  *   - `.ship-name` and `.ship-release`: text labels (13 units, the design-system minimum)
  *   - `.hit`: invisible hit area of at least 44 units
  *   - `.ship-art[data-shape]`: the state shape (distinct `data-shape` per state)
- *   - `.ship-overlay`: contamination rings, badge and "<N> advisories" label when the package is contaminated
+ *   - `.ship-overlay`: contamination rings, badge and advisory label when the package is contaminated
  */
 
 import type { ScoredPackage } from '@necropolis/core';
 import { svgEl } from '../dom';
-import { describe, displayName, hasExplicitSignal, releasePhrase } from '../wording';
-import { checksum } from './layout';
+import { MAX_DISPLAY_NAME, advisoryCountPhrase, describe, displayName, hasExplicitSignal, releasePhrase } from '../wording';
+import { LABEL_CHAR_WIDTH, checksum } from './layout';
 import type { SceneObject } from './layout';
 
 /** Colour tokens of design-system.md; shapes may only use these (or `none`). */
@@ -40,6 +40,63 @@ export const LABEL_SIZE = 13;
 const MIN_HIT = 44;
 /** Object size at scale 1. */
 const OBJECT_SIZE = 56;
+
+/** Vertical distance between two label lines of one object. */
+const LINE_STEP = LABEL_SIZE + 2;
+
+export interface LabelLine {
+  kind: 'name' | 'release' | 'advisory';
+  text: string;
+  /** Baseline, relative to the object centre. */
+  y: number;
+}
+
+/**
+ * The label lines drawn for one object, in order. Compact objects (32 px) draw every line and show
+ * them only on focus or hover. Otherwise the slot's `labelChars` decides: the name is cut to fit,
+ * and the release and advisory lines are drawn only when they fit whole and the row pitch allows
+ * three lines. Lines close up, so a hidden line leaves no gap. Hidden lines stay available in the
+ * tooltip, the accessible description and the table.
+ */
+export function labelPlan(pkg: ScoredPackage, obj: SceneObject): LabelLine[] {
+  const compact = obj.scale < 1;
+  const maxChars = compact ? MAX_DISPLAY_NAME : Math.min(MAX_DISPLAY_NAME, obj.labelChars);
+  const lines: LabelLine[] = [];
+  let y = compact ? 24 : 21;
+  if (maxChars >= 2) {
+    lines.push({ kind: 'name', text: displayName(pkg.entry.name, maxChars), y });
+    y += LINE_STEP;
+  }
+  const fits = (t: string) => compact || (obj.labelLines === 3 && Array.from(t).length <= obj.labelChars);
+  const release = releasePhrase(pkg);
+  if (fits(release)) {
+    lines.push({ kind: 'release', text: release, y });
+    y += LINE_STEP;
+  }
+  const advisory = advisoryCountPhrase(pkg.advisoryCount);
+  if (pkg.contaminated && fits(advisory)) lines.push({ kind: 'advisory', text: advisory, y });
+  return lines;
+}
+
+export interface LabelBox {
+  left: number;
+  right: number;
+  top: number;
+  bottom: number;
+}
+
+/**
+ * Boxes of the labels visible at rest, in viewBox coordinates. Width is the character count times
+ * `LABEL_CHAR_WIDTH` (the documented estimate); height is one line step (15 units), from the cap line to just below the baseline.
+ * Compact objects have none: their labels show on focus or hover only.
+ */
+export function visibleLabelBoxes(pkg: ScoredPackage, obj: SceneObject): LabelBox[] {
+  if (obj.scale < 1) return [];
+  return labelPlan(pkg, obj).map((l) => {
+    const half = (Array.from(l.text).length * LABEL_CHAR_WIDTH) / 2;
+    return { left: obj.x - half, right: obj.x + half, top: obj.y + l.y - LABEL_SIZE, bottom: obj.y + l.y + 2 };
+  });
+}
 
 export type ShapeKind = 'ship' | 'hull' | 'wreck' | 'wreck-presumed' | 'probe';
 
@@ -155,7 +212,7 @@ function artFor(pkg: ScoredPackage, kind: ShapeKind): SVGGElement {
 
 /**
  * Contamination overlay: `--hazard` rings (the count is core's `ringCount`: 0, 1, 2 or 3), a round
- * badge holding the advisory count, and the text label "<N> advisories" (Requirements 7.8, 7.9).
+ * badge holding the advisory count, and the text label ("1 advisory", "3 advisories") (Requirements 7.8, 7.9).
  * The mapping from advisories to rings lives only in core; nothing here repeats its thresholds.
  * The group is decorative for assistive technology: `describe()` already states the advisories.
  */
@@ -184,15 +241,16 @@ export function buildContamination(pkg: ScoredPackage, obj: SceneObject): SVGGEl
     svgEl('text', { y: '4.5', 'text-anchor': 'middle', 'font-size': String(LABEL_SIZE), class: 'badge-count', style: 'fill:var(--hazard)' }, String(n)),
   );
   g.appendChild(badge);
-  const compact = s < 1;
-  const labelY = (compact ? 24 : 21) + 2 * (LABEL_SIZE + 2);
-  g.appendChild(
-    svgEl(
-      'text',
-      { y: String(labelY), 'text-anchor': 'middle', 'font-size': String(LABEL_SIZE), class: 'contamination-label ship-label', style: 'fill:var(--hazard)' },
-      `${n} advisories`,
-    ),
-  );
+  const advisory = labelPlan(pkg, obj).find((l) => l.kind === 'advisory');
+  if (advisory) {
+    g.appendChild(
+      svgEl(
+        'text',
+        { y: String(advisory.y), 'text-anchor': 'middle', 'font-size': String(LABEL_SIZE), class: 'contamination-label ship-label', style: 'fill:var(--hazard)' },
+        advisory.text,
+      ),
+    );
+  }
   return g;
 }
 
@@ -219,22 +277,23 @@ export function buildShip(pkg: ScoredPackage, obj: SceneObject): SVGGElement {
   });
   g.appendChild(svgEl('title', {}, description));
 
-  const nameY = compact ? 24 : 21;
-  const releaseY = nameY + LABEL_SIZE + 2;
-  g.appendChild(
-    svgEl(
-      'text',
-      { y: String(nameY), 'text-anchor': 'middle', 'font-size': String(LABEL_SIZE), class: 'ship-name ship-label', style: 'fill:var(--text)' },
-      displayName(name),
-    ),
-  );
-  g.appendChild(
-    svgEl(
-      'text',
-      { y: String(releaseY), 'text-anchor': 'middle', 'font-size': String(LABEL_SIZE), class: 'ship-release ship-label', style: 'fill:var(--muted)' },
-      releasePhrase(pkg),
-    ),
-  );
+  for (const line of labelPlan(pkg, obj)) {
+    if (line.kind === 'advisory') continue; // drawn by the contamination overlay
+    const isName = line.kind === 'name';
+    g.appendChild(
+      svgEl(
+        'text',
+        {
+          y: String(line.y),
+          'text-anchor': 'middle',
+          'font-size': String(LABEL_SIZE),
+          class: `${isName ? 'ship-name' : 'ship-release'} ship-label`,
+          style: `fill:var(--${isName ? 'text' : 'muted'})`,
+        },
+        line.text,
+      ),
+    );
+  }
 
   const hit = Math.max(OBJECT_SIZE * obj.scale, MIN_HIT);
   g.appendChild(

@@ -6,8 +6,13 @@
     <title>Necropolis</title>
   </head>
   <body>
-    <header>
-      <h1>Necropolis</h1>
+    <a id="skip-link" class="skip-link" href="#manifest-view">Skip to table view</a>
+    <header class="site-header">
+      <h1 class="logo">Necropolis</h1>
+      <div id="header-controls" class="header-controls">
+        <!-- File input, "Scan the orbit" and the View toggle are added here by src/app.ts. -->
+        <div id="motion-slot" class="motion-slot"><!-- Motion toggle arrives with task 10. --></div>
+      </div>
     </header>
     <main id="app"></main>
     <script type="module" src="./src/main.ts"></script>

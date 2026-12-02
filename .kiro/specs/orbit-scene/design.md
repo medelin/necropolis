@@ -147,7 +147,7 @@ packages/web/
 
    *Correction (task 4.1).* This item named only the fixture loader and `loadSuccessors()` as unsafe, and treated the bundle as otherwise fine. `validate.ts` used the same runtime `import(new URL(…, import.meta.url).href)` for `audit-schema.json`; Vite rewrites that into a `data:` URL and browsers refuse to import it, so every sample audit failed in the built page. The rule is now: `core` has no runtime `import()` of a computed URL. JSON is read with a static `import … with { type: 'json' }` (schema, successors). `makeFixtureFetch` has no default loader; hosts inject one (`import.meta.glob` in the web package, `node:fs` in the gate) through `makeFixtureFetch(loader)` or `CoreDeps.fixtureLoader`. `build.test.ts` enforces it on the built output.
 3. `audit()` calls `loadSuccessors()` with no argument, so a browser host cannot supply the successors. Add an optional `successors?: unknown` field to `CoreDeps` and call `loadSuccessors(deps.successors)`. The web package passes the parsed `data/successors.json`, imported by Vite.
-4. `ScoredPackage` carries `contaminated` and `ringCount` but no advisory count, and the scene badge ("3 advisories"), the Manifest column and the equivalence property all need the count. Add `advisoryCount: number` to `ScoredPackage` (and to `audit-schema.json`), set by the scorer from the advisory list it already has. `report/markdown.ts` may keep its fallback.
+4. `ScoredPackage` carries `contaminated` and `ringCount` but no advisory count, and the scene badge ("1 advisory", "3 advisories"), the Manifest column and the equivalence property all need the count. Add `advisoryCount: number` to `ScoredPackage` (and to `audit-schema.json`), set by the scorer from the advisory list it already has. `report/markdown.ts` may keep its fallback.
 
 ## Components and Interfaces
 
@@ -287,7 +287,7 @@ BEGIN
 END
 ```
 
-Loop invariant: after placing object `i`, all objects `0..i` are inside the viewBox and pairwise non-overlapping (slot pitch ≥ slot size guarantees it; the ±3 px jitter is smaller than the safety margin). At 390 px width the bands stack as three labelled grids (CSS re-layout, same coordinates are re-derived in a narrow viewBox variant).
+Loop invariant: after placing object `i`, all objects `0..i` are inside the viewBox and pairwise non-overlapping (slot pitch ≥ slot size guarantees it; the ±3 px jitter is smaller than the safety margin). **Label fit.** Object slots are about 70 units apart but a 16-character label is about 125 units wide, so the grid alone does not keep labels apart. Mechanism: label width is estimated deterministically as `LABEL_CHAR_WIDTH` = 8 units per character (13-unit IBM Plex Mono advances 7.8). A band with 60 objects or fewer first tries `floor(region.width / FULL_LABEL_PITCH)` columns, where `FULL_LABEL_PITCH` = 17 chars × 8 + `LABEL_GAP` 8 = 144 (17 is the longest line, "silent since 2021"), and keeps them when the rows still fit the band; otherwise it keeps the dense grid. Each `SceneObject` then carries `labelChars = floor((colPitch − LABEL_GAP) / 8)` and `labelLines` (3 when the row pitch is at least 60, else 1). `shapes.labelPlan` truncates the name to `min(16, labelChars)` characters, and draws the release and advisory lines only when they fit whole and `labelLines` is 3; lines close up. The full name stays in the tooltip, `aria-label` and the table. Labels of compact (32 px) objects show only on focus or hover and are exempt. The wide viewBox keeps 30 units free below the last band for the labels of its last row; the narrow variant adds the same reserve to its height and has full-label columns, so its height grows with the rows. `shapes.visibleLabelBoxes` exposes the label rectangles used by the property test. At 390 px width the bands stack as three labelled grids (CSS re-layout, same coordinates are re-derived in a narrow viewBox variant).
 
 ### Object shapes (scene/shapes.ts)
 
@@ -301,7 +301,7 @@ Per design-system.md, one builder per state plus an overlay builder:
 - `adrift` — same hull in `--drift`, rotated 20–35° (deterministic per name checksum), no lights, label "silent since 2021".
 - `wreck` — hull broken in two, three debris pieces, buoy plate with `--spectre` glow, label "last release 2015". Presumed (age > 48 mo, no signal): dashed outline, label "presumed lost".
 - `unknown` — probe outline with "?", label "no signal".
-- Contamination overlay — `--hazard` rings per `ringCount` (1/2/3) plus a badge with the advisory count, label "N advisories", overlaid on any state.
+- Contamination overlay — `--hazard` rings per `ringCount` (1/2/3) plus a badge with the advisory count, label "N advisories" ("1 advisory" for a count of 1, chosen by the `advisoryCountPhrase` helper in `wording.ts`), overlaid on any state.
 
 Each object group is a `<g role="button" tabindex="0">` built with `svgEl`. Registry-derived strings (name, labels) are set with `textContent` or `setAttribute` only. The tooltip is an SVG `<title>` child set with `textContent`; it contains text only and no links. The scene contains no anchors at all: links appear only in the Ship's log and the Manifest table. Each group has an accessible description, e.g. `"nose, wreck, last release 2 June 2015, no advisories"`. State never depends on colour alone: every state has its own shape and a text label. Names longer than 16 characters are truncated with an ellipsis in the scene; the full name appears in the accessible description, tooltip and table.
 
@@ -522,7 +522,7 @@ All MIT — within the allowed set; recorded in `docs/third-party.md`. No runtim
 
 ### Property 1: Placement never overlaps and never leaves the viewBox
 
-*For all* `AuditResult` inputs with ≤ 150 packages, `layout()` produces objects such that no two objects in the same band overlap and every object lies fully inside the 1600×900 viewBox; the output is a pure function of the input.
+*For all* `AuditResult` inputs with ≤ 150 packages (names up to 40 characters, every state, contaminated or not), `layout()` produces objects such that no two objects in the same band overlap and every object lies fully inside the 1600×900 viewBox; no two labels visible at rest (`visibleLabelBoxes`, width = characters × `LABEL_CHAR_WIDTH`) overlap and each lies inside the viewBox; the output is a pure function of the input. The 30-package sample is checked for the same label rule in `scene/labels.test.ts`.
 
 **Validates: Requirements 9.3, 9.4, 9.5**
 
@@ -629,7 +629,7 @@ for (const file of listSourceFiles('packages/web/src', { excludeTests: true })) 
 }
 ```
 
-Names longer than 16 characters are truncated in the scene with an ellipsis (Requirement 7.11); the equality in step 3 therefore compares the visible prefix, while the Manifest table and tooltip are checked against the full string.
+Names longer than the slot label width (at most 16 characters) are truncated in the scene with an ellipsis (Requirement 7.11); the equality in step 3 therefore compares the visible prefix, while the Manifest table and tooltip are checked against the full string.
 
 ### Property 9: Sound is user-initiated and independent of motion
 

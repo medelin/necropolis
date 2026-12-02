@@ -147,13 +147,14 @@ Conventions for every task:
 - [x] 5. Scene layout and a first scene (labelled placeholders)
   - [x] 5.1 Implement `src/scene/layout.ts`
     - Export `objectOrder`, `checksum`, `BandModel`, `SceneObject` and `layout(result, variant)` with variant `'wide'` (ViewBox 1600 by 900) and `'narrow'` (390 units wide, stacked labelled grids, height derived from the object counts)
+    - Label fit (correction): bands of up to 60 objects prefer columns at least `FULL_LABEL_PITCH` (144) wide; each `SceneObject` carries `labelChars` and `labelLines`; the wide viewBox keeps a 30-unit label reserve at the bottom
     - Contaminated packages first, then alphabetical; slots derived from the band's object count plus a small offset from the name checksum; 56 px objects, 32 px when a band holds more than 60; no runtime physics or collision solver
     - Bands: In formation (`alive`), Adrift, Wreck (graveyard orbit, centre, most space), No signal (separate row); empty bands keep their label and a count of 0
     - _Requirements: 8.1, 8.2, 8.6, 9.1, 9.2, 9.5, 9.6, 9.7, 9.8, 10.2_
 
   - [x] 5.2 Write property test for placement
     - **Property 1: Placement never overlaps and never leaves the viewBox**
-    - Arbitrary `AuditResult` with 0 to 150 packages and random states and contamination flags, for both variants: no two objects overlap, every object (including its 44 px hit area) lies inside the variant's viewBox, and two calls with the same input return identical positions
+    - Arbitrary `AuditResult` with 0 to 150 packages and random states and contamination flags, for both variants: no two objects overlap, every object (including its 44 px hit area) lies inside the variant's viewBox, and two calls with the same input return identical positions. Extended (correction): names up to 40 characters, every state with its longest label line, and no two labels visible at rest overlap (width = characters × `LABEL_CHAR_WIDTH` = 8, see design) and each lies inside the viewBox; the 30-package sample is checked in `scene/labels.test.ts`
     - File: `packages/web/src/scene/layout.property.test.ts`
     - **Validates: Requirements 9.3, 9.4, 9.5, 10.1, 10.2**
 
@@ -180,7 +181,7 @@ Conventions for every task:
     - _Requirements: 7.12, 7.13, 16.9_
 
   - [x] 6.2 Implement `src/wording.ts`
-    - Pure functions over `ScoredPackage`: `stateLabel`, `releasePhrase` ("silent since 2021", "last release 2015", "presumed lost", "no signal"), `advisoryPhrase` ("3 advisories", "no advisories"), `describe` ("nose, wreck, last release 2 June 2015, no advisories") and `displayName` (truncate above 16 characters with an ellipsis; the full name stays available)
+    - Pure functions over `ScoredPackage`: `stateLabel`, `releasePhrase` ("silent since 2021", "last release 2015", "presumed lost", "no signal"), `advisoryPhrase` ("3 advisories", "no advisories"), `describe` ("nose, wreck, last release 2 June 2015, no advisories") and `displayName(name, max = 16)` (truncate above `max` characters with an ellipsis, `max` being the slot label width; the full name stays available), plus `advisoryCountPhrase` ("1 advisory", "2 advisories")
     - Use `wreckReason` to separate explicit signals from presumption; read the 24 and 48 month limits only from core `config`
     - "dead" appears only for a package whose `wreckReason` is `deprecated`, `yanked` or `inactive`
     - _Requirements: 7.11, 13.3, 15.1, 15.2, 15.3, 15.4, 15.6, 15.8_
@@ -193,7 +194,7 @@ Conventions for every task:
 
   - [x] 6.4 Draw the state shapes in `src/scene/shapes.ts` and use them in the scene
     - `buildShip(pkg, obj)` returns the object group: alive (whole ship, two `--running` lights, `--engine` glow, last release year label), adrift (`--drift` hull rotated 20 to 35 degrees by name checksum, no lights, no engine, "silent since <year>"), wreck with explicit signal (hull broken in two, three debris pieces, buoy plate with `--spectre` glow, "last release <year>"), wreck presumed (dashed outline, "presumed lost"), unknown (probe outline with "?", "no signal")
-    - Every fill and stroke uses the design tokens; labels are 13 px or larger; the name is truncated with `displayName`, the `<title>` tooltip and `aria-label` carry the full name and `describe()`
+    - Every fill and stroke uses the design tokens; labels are 13 px or larger; the name is truncated with `displayName` to the slot label width (`labelChars` from the layout) and the release and advisory lines are drawn only when they fit whole (`labelPlan`), the `<title>` tooltip and `aria-label` carry the full name and `describe()`
     - `scene.ts` replaces the placeholders with `buildShip`
     - _Requirements: 7.3, 7.4, 7.5, 7.6, 7.7, 7.10, 7.11, 7.12, 7.14, 13.1, 13.3, 18.2_
 
@@ -203,7 +204,7 @@ Conventions for every task:
     - _Requirements: 7.3–7.7, 7.10, 7.12, 7.14_
 
   - [x] 6.6 Add contamination rings and the advisory badge
-    - In `shapes.ts` an overlay builder draws `--hazard` rings (0 for 0 advisories, 1 for 1 to 2, 2 for 3 to 5, 3 for 6 or more) and a badge with `advisoryCount` and the label "<N> advisories", on any state; `scene.ts` applies it when `contaminated` is true
+    - In `shapes.ts` an overlay builder draws `--hazard` rings (0 for 0 advisories, 1 for 1 to 2, 2 for 3 to 5, 3 for 6 or more) and a badge with `advisoryCount` and the label "1 advisory" / "<N> advisories" (singular and plural through `advisoryCountPhrase`; unit test for counts 1, 2 and 3), on any state; `scene.ts` applies it when `contaminated` is true
     - _Requirements: 7.8, 7.9, 7.10_
 
   - [x]* 6.7 Write property test for ring counts
@@ -216,27 +217,27 @@ Conventions for every task:
   - Run `npm test` and `npm run build`. Ensure all tests pass, ask the user if questions arise.
 
 - [ ] 8. Header, view toggle, summary and equivalence
-  - [ ] 8.1 Implement the header, view toggle and skip link
+  - [x] 8.1 Implement the header, view toggle and skip link
     - `src/view.ts`: View_Toggle between Scene and Manifest_View with `aria-pressed`/current state, choice stored in `localStorage` and restored on load, switching shows and hides the views without re-running the audit
     - `index.html`, `styles/layout.css`: header with logo, file input, "Scan the orbit", View_Toggle and the Motion toggle slot (control arrives in task 10), all visible at 1280 px and 390 px; "Skip to table view" is the first focusable element, shows the Manifest_View and moves focus to it
     - _Requirements: 6.1, 6.2, 6.3, 6.4, 6.5, 6.6, 6.7, 10.5_
 
-  - [ ] 8.2 Implement the text summary and announcement
+  - [x] 8.2 Implement the text summary and announcement
     - `src/summary.ts`: build "15 packages: 9 in formation, 3 adrift, 3 wrecks, 2 contaminated" from `AuditResult.summary` and place it above the scene in an `aria-live` region updated after each scan; counters in the scene come from the same summary
     - _Requirements: 5.8, 8.4, 8.5, 18.6_
 
-  - [ ] 8.3 Write property test for scene and table equivalence
+  - [x] 8.3 Write property test for scene and table equivalence
     - **Property 2: Scene/table equivalence**
     - Arbitrary `AuditResult`: the set of (name, state, contaminated, advisoryCount) tuples read from the scene and from the table equals the set derived from `result.packages`; band counters and the summary text equal `result.summary`; table row order equals scene order
     - File: `packages/web/src/equivalence.property.test.ts`
     - **Validates: Requirements 5.6, 5.7, 5.8**
 
-  - [ ]* 8.4 Write unit tests for the view toggle
+  - [x]* 8.4 Write unit tests for the view toggle
     - Choice persists across a reload; the audit function is not called on toggle; the skip link is first in tab order and moves focus; state is exposed to assistive technology
     - File: `packages/web/src/view.test.ts`
     - _Requirements: 6.2–6.7_
 
-  - [ ]* 8.5 Write unit tests for the summary
+  - [x]* 8.5 Write unit tests for the summary
     - Exact text for sample counts; the live region updates after a scan; zero-package result reads correctly
     - File: `packages/web/src/summary.test.ts`
     - _Requirements: 8.4, 8.5_

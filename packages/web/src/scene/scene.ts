@@ -2,6 +2,7 @@
 
 import type { AuditResult } from '@necropolis/core';
 import { svgEl } from '../dom';
+import { bandCounter } from '../summary';
 import { layout } from './layout';
 import type { LayoutVariant } from './layout';
 import { LABEL_SIZE, buildShip } from './shapes';
@@ -120,7 +121,7 @@ export function buildScene(result: AuditResult, variant: LayoutVariant): SVGSVGE
           'font-size': String(LABEL_SIZE),
           style: 'fill:var(--text)',
         },
-        String(band.count),
+        String(bandCounter(result.summary, band.id)),
       ),
     );
     for (const obj of band.objects) group.appendChild(buildShip(obj.pkg, obj));

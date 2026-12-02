@@ -115,11 +115,21 @@ export function releasePhrase(pkg: ScoredPackage): string {
   return pkg.state === 'adrift' ? `silent since ${year}` : `last release ${year}`;
 }
 
+/** Singular or plural by count: `plural(1, 'advisory', 'advisories')` is "1 advisory". */
+export function plural(count: number, singular: string, pluralForm: string): string {
+  return `${count} ${count === 1 ? singular : pluralForm}`;
+}
+
+/** Badge wording for a count: "1 advisory", "2 advisories", "0 advisories". */
+export function advisoryCountPhrase(count: number): string {
+  return plural(count, 'advisory', 'advisories');
+}
+
 /** "no advisories", "1 advisory", "3 advisories". */
 export function advisoryPhrase(pkg: ScoredPackage): string {
   const n = pkg.advisoryCount;
   if (n <= 0) return 'no advisories';
-  return n === 1 ? '1 advisory' : `${n} advisories`;
+  return advisoryCountPhrase(n);
 }
 
 /**
@@ -140,9 +150,14 @@ export function describe(pkg: ScoredPackage): string {
   return parts.join(', ');
 }
 
-/** Name for on-scene labels: cut above 16 characters, ending with an ellipsis. */
-export function displayName(name: string): string {
+/**
+ * Name for on-scene labels: cut above `max` characters (16 by default, fewer when the slot is
+ * narrow, see `labelChars` in the layout), ending with an ellipsis. The result never exceeds `max`
+ * characters. The full name stays in the tooltip, the accessible description and the table.
+ */
+export function displayName(name: string, max: number = MAX_DISPLAY_NAME): string {
+  const limit = Math.max(1, Math.min(MAX_DISPLAY_NAME, Math.floor(max)));
   const chars = Array.from(name);
-  if (chars.length <= MAX_DISPLAY_NAME) return name;
-  return chars.slice(0, MAX_DISPLAY_NAME - 1).join('') + '\u2026';
+  if (chars.length <= limit) return name;
+  return chars.slice(0, limit - 1).join('') + '\u2026';
 }

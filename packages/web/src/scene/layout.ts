@@ -20,6 +20,14 @@ export interface SceneObject {
   x: number; // centre, viewBox coordinates
   y: number; // centre, viewBox coordinates
   scale: 1 | 0.57; // 56px default (1), 32px (0.57) when the band holds more than 60 objects
+  /**
+   * Widest visible label line, in characters, that fits this slot without touching the labels of
+   * its row neighbours (slot pitch minus `LABEL_GAP`, divided by `LABEL_CHAR_WIDTH`). Ignored for
+   * compact objects (scale below 1), whose labels show only on focus or hover.
+   */
+  labelChars: number;
+  /** 3 when the row pitch leaves room for the name, release and advisory lines; otherwise 1 (name only). */
+  labelLines: 1 | 3;
 }
 
 export interface LayoutResult {
@@ -45,6 +53,22 @@ const MIN_HIT_AREA = 44;
 /** Left gutter reserved for band labels so no object overlaps a label. */
 const WIDE_GUTTER = 140;
 const NARROW_GUTTER = 72;
+/**
+ * Estimated advance of one label character in viewBox units. Labels are 13-unit IBM Plex Mono
+ * (advance 0.6 em = 7.8 units); 8 is the deterministic, slightly generous estimate used by the
+ * layout and by the label-overlap property test. No text measuring happens at runtime.
+ */
+export const LABEL_CHAR_WIDTH = 8;
+/** Horizontal clearance kept between two labels of one row: covers the 2 x 3 unit jitter plus 2. */
+export const LABEL_GAP = 8;
+/** Longest label line ("silent since 2021", "last release 2015") in characters. */
+export const LABEL_MAX_CHARS = 17;
+/** Column pitch that shows every label line in full. */
+export const FULL_LABEL_PITCH = LABEL_MAX_CHARS * LABEL_CHAR_WIDTH + LABEL_GAP;
+/** Smallest row pitch at which the name, release and advisory lines (15 units apart) stay clear of the next row. */
+export const LABEL_LINES_MIN_PITCH = 60;
+/** Space kept below the last band so the labels of its last row stay inside the viewBox. */
+const LABEL_RESERVE = 30;
 /** Safety margin kept between a slot centre and the band region edge, and between slots. */
 const EDGE_MARGIN = 4;
 
@@ -119,15 +143,26 @@ function placeBand(
   const rowsFit = Math.max(1, Math.floor(region.height / pitch));
   const aspectCols = Math.ceil(Math.sqrt((n * region.width) / Math.max(region.height, 1)));
   // Use at least as many columns as needed for the rows to fit the region height.
-  const cols = Math.max(1, Math.min(maxCols, Math.max(aspectCols, Math.ceil(n / rowsFit))));
+  let cols = Math.max(1, Math.min(maxCols, Math.max(aspectCols, Math.ceil(n / rowsFit))));
+  // Prefer wide columns that show every label in full, when the resulting rows still fit the region.
+  if (scale === 1) {
+    const colsFull = Math.floor(region.width / FULL_LABEL_PITCH);
+    if (colsFull >= 1 && Math.ceil(n / colsFull) * pitch <= region.height) {
+      cols = Math.min(colsFull, n);
+    }
+  }
   const rows = Math.ceil(n / cols);
 
   // If the region is too small for the natural pitch at `rows` rows, shrink the pitch to fit —
   // guarantees every slot is inside the region without overlap, however many objects landed here.
-  const colPitch = Math.min(pitch, region.width / cols);
+  // Columns spread over the region up to the full-label pitch, so labels get all the room there is.
+  const colPitch = Math.min(Math.max(pitch, FULL_LABEL_PITCH), region.width / cols);
   const rowPitch = Math.min(pitch, region.height / Math.max(rows, 1));
   const cellHalfExtent = Math.min(halfExtent, colPitch / 2, rowPitch / 2);
   const safeJitter = Math.min(JITTER_MAX, Math.max(0, cellHalfExtent - MIN_HIT_AREA / 2 - EDGE_MARGIN));
+
+  const labelChars = Math.max(0, Math.floor((colPitch - LABEL_GAP) / LABEL_CHAR_WIDTH));
+  const labelLines: 1 | 3 = rowPitch >= LABEL_LINES_MIN_PITCH ? 3 : 1;
 
   const result: SceneObject[] = [];
   for (let i = 0; i < n; i++) {
@@ -138,7 +173,7 @@ function placeBand(
     const cy = region.y + (row + 0.5) * rowPitch;
     const rawJitter = jitterOf(pkg.entry.name);
     const jitter = Math.sign(rawJitter) * Math.min(Math.abs(rawJitter), safeJitter);
-    result.push({ pkg, bandId, x: cx + jitter, y: cy, scale });
+    result.push({ pkg, bandId, x: cx + jitter, y: cy, scale, labelChars, labelLines });
   }
   return result;
 }
@@ -146,7 +181,7 @@ function placeBand(
 /** Fixed band regions for the wide (1600x900) viewBox, inside the left label gutter. */
 function wideRegions(bandCounts: Record<BandModel['id'], number>): Record<BandModel['id'], { x: number; y: number; width: number; height: number }> {
   const width = 1600;
-  const totalHeight = 900;
+  const totalHeight = 900 - LABEL_RESERVE;
   const gutter = WIDE_GUTTER;
   const usableWidth = width - gutter;
   // Default heights: formation, adrift and no-signal even; graveyard (wreck) gets the most
@@ -205,13 +240,14 @@ function narrowLayout(bandCounts: Record<BandModel['id'], number>): {
     const n = bandCounts[band.id];
     const scale: 1 | 0.57 = n > SHRINK_THRESHOLD ? 0.57 : 1;
     const pitch = slotHalfExtent(scale) * 2;
-    const cols = Math.max(1, Math.floor(usableWidth / pitch));
+    // Bands that show labels get columns wide enough for full labels; the height grows with the rows.
+    const cols = Math.max(1, Math.floor(usableWidth / (scale === 1 ? FULL_LABEL_PITCH : pitch)));
     const rows = n === 0 ? 1 : Math.ceil(n / cols);
     const height = Math.max(minBandHeight, rows * pitch + EDGE_MARGIN * 2);
     regions[band.id] = { x: gutter, y, width: usableWidth, height };
     y += height;
   }
-  return { height: y, regions };
+  return { height: y + LABEL_RESERVE, regions };
 }
 
 /**

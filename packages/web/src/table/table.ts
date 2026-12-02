@@ -2,6 +2,7 @@
 
 import type { AuditResult, ScoredPackage } from '@necropolis/core';
 import { el, safeLink } from '../dom';
+import { objectOrder } from '../scene/layout';
 
 export const COLUMNS = [
   'Package',
@@ -14,15 +15,8 @@ export const COLUMNS = [
   'Successor',
 ] as const;
 
-/** Scene order: contaminated first, then alphabetical by name. */
-export function objectOrder(packages: ScoredPackage[]): ScoredPackage[] {
-  return [...packages].sort((a, b) => {
-    if (a.contaminated !== b.contaminated) return a.contaminated ? -1 : 1;
-    const an = a.entry.name;
-    const bn = b.entry.name;
-    return an < bn ? -1 : an > bn ? 1 : 0;
-  });
-}
+/** Scene order: contaminated first, then alphabetical by name (one implementation, shared with the layout). */
+export { objectOrder };
 
 function lastRelease(pkg: ScoredPackage): string {
   if (!pkg.lastPublishedAt) return 'no signal';
@@ -57,7 +51,11 @@ export function renderTable(result: AuditResult): HTMLTableElement {
 
   const body = el('tbody');
   for (const pkg of objectOrder(result.packages)) {
-    const row = el('tr');
+    const row = el('tr', {
+      'data-package': pkg.entry.name,
+      'data-state': pkg.state,
+      'data-contaminated': String(pkg.contaminated),
+    });
     row.appendChild(el('th', { scope: 'row' }, pkg.entry.name));
     row.appendChild(el('td', {}, pkg.entry.ecosystem));
     row.appendChild(el('td', {}, pkg.entry.pinnedVersion ?? '—'));

@@ -3,6 +3,7 @@ import '../styles/tokens.css';
 import '../styles/fonts.css';
 import '../styles/base.css';
 import '../styles/scene.css';
+import '../styles/layout.css';
 import { mountApp } from './app';
 
 const root = document.getElementById('app');

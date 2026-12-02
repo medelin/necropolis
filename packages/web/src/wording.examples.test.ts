@@ -2,7 +2,7 @@
 
 import { describe as suite, expect, it } from 'vitest';
 import type { ScoredPackage } from '@necropolis/core';
-import { advisoryPhrase, describe, displayName, releasePhrase, stateLabel } from './wording.js';
+import { advisoryCountPhrase, advisoryPhrase, describe, displayName, releasePhrase, stateLabel } from './wording.js';
 
 function pkg(over: Partial<ScoredPackage>): ScoredPackage {
   return {
@@ -34,5 +34,14 @@ suite('wording examples', () => {
   it('truncates long names', () => {
     expect(displayName('a'.repeat(16))).toBe('a'.repeat(16));
     expect(displayName('a'.repeat(17))).toBe('a'.repeat(15) + '\u2026');
+  });
+});
+
+suite('advisory count wording', () => {
+  it('uses the singular for 1 and the plural for 0, 2 and 3', () => {
+    expect(advisoryCountPhrase(1)).toBe('1 advisory');
+    expect(advisoryCountPhrase(2)).toBe('2 advisories');
+    expect(advisoryCountPhrase(3)).toBe('3 advisories');
+    expect(advisoryCountPhrase(0)).toBe('0 advisories');
   });
 });

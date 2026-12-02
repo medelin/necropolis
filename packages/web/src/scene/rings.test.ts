@@ -31,7 +31,7 @@ function pkg(state: (typeof STATES)[number], advisoryCount: number): ScoredPacka
 }
 
 function ship(p: ScoredPackage, scale: 1 | 0.57): SVGGElement {
-  const obj: SceneObject = { pkg: p, bandId: 'formation', x: 0, y: 0, scale };
+  const obj: SceneObject = { pkg: p, bandId: 'formation', x: 0, y: 0, scale, labelChars: 17, labelLines: 3 };
   return buildShip(p, obj);
 }
 
@@ -48,16 +48,18 @@ describe('contamination rings (Property 4)', () => {
           return;
         }
         expect(g.querySelector('.badge-count')!.textContent).toBe(String(n));
-        expect(g.querySelector('.contamination-label')!.textContent).toBe(`${n} advisories`);
+        expect(g.querySelector('.contamination-label')!.textContent).toBe(n === 1 ? '1 advisory' : `${n} advisories`);
         for (const r of rings) expect(r.getAttribute('style')).toContain('var(--hazard)');
       }),
     );
   });
 
-  it('uses the exact label "<N> advisories" even for one advisory', () => {
-    const g = ship(pkg('alive', 1), 1);
-    expect(g.querySelector('.contamination-label')!.textContent).toBe('1 advisories');
-    expect(g.querySelectorAll('.contamination-ring').length).toBe(1);
+  it('words the badge label in singular for 1 and plural otherwise (counts 1, 2, 3)', () => {
+    const label = (n: number) => ship(pkg('alive', n), 1).querySelector('.contamination-label')!.textContent;
+    expect(label(1)).toBe('1 advisory');
+    expect(label(2)).toBe('2 advisories');
+    expect(label(3)).toBe('3 advisories');
+    expect(ship(pkg('alive', 1), 1).querySelectorAll('.contamination-ring').length).toBe(1);
   });
 
   it('keeps the label at 13 units or more and adds no motion', () => {
