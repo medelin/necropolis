@@ -262,6 +262,12 @@ Build the pure analysis engine in `packages/core` — a TypeScript ES-module pac
   - (d) Tests: add `sources/safe-url.test.ts`, `sources/registry-url-safety.test.ts`, `successors/lookup.test.ts`; extend `report/markdown.test.ts`; update `sources/npm_client.fixture.test.ts` expectations so `git+https:`, `git+ssh:` and `git:` repository URLs now yield `undefined`
   - _Requirements: 10.1–10.9_
 
+- [x] 16. Security fix: Markdown injection in report output
+  - (a) In `report/markdown.ts`, `cell()` escapes backslash first, then `|`, backtick, `[`, `]`, `<`, `>`, and replaces CR LF, lone CR, LF and other control characters `[\r\n\u0000-\u001f\u007f-\u009f]` with spaces
+  - (b) `inlineCode()` replaces backticks with `'` and the same control characters with spaces; `mdLinkUrl` also percent-encodes backslash, backtick, whitespace and control characters; `observed_at` is written through `cell()`
+  - (c) Tests: extend `report/markdown.test.ts` with backslash + pipe, trailing backslash, newline, lone CR, control characters and backticks, each asserting five columns and no raw injected Markdown
+  - _Requirements: 10.8–10.10_
+
 ## Notes
 
 - Tasks marked with `*` are optional and can be skipped for a faster MVP
@@ -295,7 +301,8 @@ Build the pure analysis engine in `packages/core` — a TypeScript ES-module pac
     { "id": 15, "tasks": ["13.2", "13.3"] },
     { "id": 16, "tasks": ["13.4"] },
     { "id": 17, "tasks": ["14"] },
-    { "id": 18, "tasks": ["15"] }
+    { "id": 18, "tasks": ["15"] },
+    { "id": 19, "tasks": ["16"] }
   ]
 }
 ```

@@ -327,3 +327,125 @@ describe('renderMarkdown: hostile URLs and names', () => {
     expect(row.replace(/\\[\][[<>|]/g, '')).not.toMatch(/[\][<>]/);
   });
 });
+
+describe('renderMarkdown: Markdown injection from names and registry strings', () => {
+  /** Render one package with the given name and epitaph, return the output lines. */
+  function render(name: string, epitaph = 'e'): string[] {
+    const result: AuditResult = {
+      summary: { ...zeroSummary(), alive: 1 },
+      packages: [pkg(entry(name), { epitaph })],
+      warnings: [],
+    };
+    return renderMarkdown(result).split('\n');
+  }
+
+  /** The package table row; the header, separator and row must be consecutive lines. */
+  function tableRow(lines: string[]): string {
+    const i = lines.findIndex((l) => l.startsWith('| Package |'));
+    expect(i).toBeGreaterThan(-1);
+    expect(lines[i + 2]).toBeDefined();
+    expect(lines[i + 3]).toBe('');
+    return lines[i + 2];
+  }
+
+  /** Remove every backslash-escaped pair, leaving only the unescaped Markdown syntax. */
+  function unescaped(text: string): string {
+    return text.replace(/\\[\s\S]/g, '');
+  }
+
+  function expectSafeRow(row: string): void {
+    const bare = unescaped(row);
+    // 5 columns means exactly 6 unescaped pipes.
+    expect(bare.match(/\|/g)).toHaveLength(6);
+    // No raw link, HTML or code syntax survives.
+    expect(bare).not.toMatch(/[\][<>`]/);
+    // The row stays on a single line.
+    expect(row).not.toMatch(/[\r\n\u0000-\u001f\u007f-\u009f]/);
+  }
+
+  const cases: Array<[string, string]> = [
+    ['backslash followed by a pipe', 'a\\|b'],
+    ['trailing backslash', 'name\\'],
+    ['newline', 'a\nb'],
+    ['lone carriage return', 'a\rb'],
+    ['CR LF', 'a\r\nb'],
+    ['control characters', 'a\u0000b\u001bc\u007fd\u0085e\u009ff\tg'],
+    ['backticks', 'a`b``c'],
+    ['everything together', '\\|`]\r[x](http://evil)<b>\n|\\'],
+  ];
+
+  for (const [label, hostile] of cases) {
+    it(`keeps the table intact for a name with ${label}`, () => {
+      expectSafeRow(tableRow(render(hostile)));
+    });
+
+    it(`keeps the table intact for an epitaph with ${label}`, () => {
+      expectSafeRow(tableRow(render('p', hostile)));
+    });
+  }
+
+  it('escapes the backslash before the pipe so the pipe stays escaped', () => {
+    const row = tableRow(render('a\\|b'));
+    expect(row.startsWith('| a\\\\\\|b |')).toBe(true);
+  });
+
+  it('escapes a trailing backslash so it cannot cancel the column separator', () => {
+    const row = tableRow(render('name\\'));
+    expect(row.startsWith('| name\\\\ |')).toBe(true);
+  });
+
+  it('turns newline, lone CR and control characters into spaces', () => {
+    expect(tableRow(render('a\nb')).startsWith('| a b |')).toBe(true);
+    expect(tableRow(render('a\rb')).startsWith('| a b |')).toBe(true);
+    expect(tableRow(render('a\u0000b\u009fc')).startsWith('| a b c |')).toBe(true);
+  });
+
+  it('escapes backticks in table cells', () => {
+    expect(tableRow(render('a`b')).startsWith('| a\\`b |')).toBe(true);
+  });
+
+  describe('evidence lines', () => {
+    function evidenceLines(name: string, observedAt: string, url: string): string[] {
+      const result: AuditResult = {
+        summary: { ...zeroSummary(), alive: 1 },
+        packages: [
+          pkg(entry(name), {
+            evidence: [{ fact: 'f', source_url: url, observed_at: observedAt }],
+          }),
+        ],
+        warnings: [],
+      };
+      const lines = renderMarkdown(result).split('\n');
+      return lines.slice(lines.indexOf('**Evidence**') + 1).filter((l) => l !== '');
+    }
+
+    it('keeps one evidence line per item for hostile names', () => {
+      for (const [, hostile] of cases) {
+        const lines = evidenceLines(hostile, '2026-10-31T12:00:00.000Z', 'https://pypi.org/pypi/x/json');
+        expect(lines).toHaveLength(1);
+        expect(lines[0].startsWith('- `')).toBe(true);
+        // Inline code holds no backtick, newline or control character.
+        const code = /^- `([^`]*)`: /.exec(lines[0]);
+        expect(code).not.toBeNull();
+        expect(code![1]).not.toMatch(/[\r\n\u0000-\u001f\u007f-\u009f]/);
+      }
+    });
+
+    it('replaces newlines and control characters in inline code with spaces', () => {
+      const [line] = evidenceLines('a\nb\rc\u0000d\u009fe`f', '2026-10-31T12:00:00.000Z', 'https://pypi.org/pypi/x/json');
+      expect(line.startsWith("- `a b c d e'f`: ")).toBe(true);
+    });
+
+    it('neutralises hostile observed_at values', () => {
+      const lines = evidenceLines('p', '2026\n- [x](http://evil)|`\\', 'https://pypi.org/pypi/x/json');
+      expect(lines).toHaveLength(1);
+      expect(unescaped(lines[0].split('observed ')[1])).not.toMatch(/[\][<>`|]/);
+    });
+
+    it('percent-encodes backslashes, backticks, whitespace and control characters in URLs', () => {
+      const [line] = evidenceLines('p', '2026-10-31T12:00:00.000Z', 'https://e.com/a\\b`c d\ne\u0000');
+      const target = /\]\(([^\n]*)\) · observed/.exec(line)![1];
+      expect(target).toBe('https://e.com/a%5Cb%60c%20d%0Ae%00');
+    });
+  });
+});

@@ -11,20 +11,26 @@ const STATE_EMOJI: Record<State, string> = {
   unknown: '❓',
 };
 
+/** Control characters, including CR, LF, C0, DEL and C1. */
+const CONTROL_CHARS = /[\r\n\u0000-\u001f\u007f-\u009f]/g;
+
 /**
- * Escape cell and link-text content for Markdown: pipes are escaped and
- * newlines (which would break the row) are replaced with spaces; square
- * brackets are backslash-escaped so no registry-supplied name or label can
- * open or close a link prematurely.
+ * Escape cell and link-text content for Markdown. Backslashes are escaped
+ * FIRST so a name cannot cancel a later escape (a trailing backslash or a
+ * backslash before a pipe). Then pipes, square brackets, angle brackets and
+ * backticks are backslash-escaped, and every control character (CR LF, lone
+ * CR, LF, tabs and the rest) becomes a space so a row cannot be broken.
  */
 function cell(text: string): string {
   return text
+    .replace(/\\/g, '\\\\')
     .replace(/\|/g, '\\|')
-    .replace(/\r?\n/g, ' ')
+    .replace(/`/g, '\\`')
     .replace(/\[/g, '\\[')
     .replace(/\]/g, '\\]')
     .replace(/</g, '\\<')
-    .replace(/>/g, '\\>');
+    .replace(/>/g, '\\>')
+    .replace(CONTROL_CHARS, ' ');
 }
 
 /**
@@ -35,14 +41,17 @@ function cell(text: string): string {
 function mdLinkUrl(url: string): string {
   // encodeURIComponent leaves ( and ) alone, so encode by code point.
   return url.replace(
-    /[()<>[\]]/g,
+    /[()<>[\]\\`\s\u0000-\u001f\u007f-\u009f]/g,
     (c) => '%' + c.charCodeAt(0).toString(16).toUpperCase().padStart(2, '0'),
   );
 }
 
-/** Backtick-free form of a package name for use inside inline code. */
+/**
+ * Form of a package name safe for use inside inline code: backticks become
+ * apostrophes and newlines and control characters become spaces.
+ */
 function inlineCode(text: string): string {
-  return text.replace(/`/g, "'");
+  return text.replace(/`/g, "'").replace(CONTROL_CHARS, ' ');
 }
 
 /** Trim a full name to the part after the last scope segment, for display. */
@@ -143,7 +152,7 @@ export function renderMarkdown(result: AuditResult): string {
     for (const pkg of result.packages) {
       for (const item of pkg.evidence) {
         lines.push(
-          `- \`${inlineCode(pkg.entry.name)}\`: [${cell(sourceLabel(item))}](${mdLinkUrl(item.source_url)}) · observed ${item.observed_at}`
+          `- \`${inlineCode(pkg.entry.name)}\`: [${cell(sourceLabel(item))}](${mdLinkUrl(item.source_url)}) · observed ${cell(item.observed_at)}`
         );
       }
     }
