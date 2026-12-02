@@ -1,6 +1,6 @@
 # Necropolis
 
-Every project orbits a graveyard. See which of your dependencies have gone silent or been withdrawn, and keep your AI agent from installing them.
+Every project orbits a graveyard. See which of your dependencies are dead, and keep your AI agent from salvaging them.
 
 ## What it is
 

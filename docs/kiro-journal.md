@@ -49,3 +49,17 @@
 - **Spec task files changed:** mcp-gate
 - **Files changed this session:** `.kiro/specs/mcp-gate/design.md`, `.kiro/specs/mcp-gate/requirements.md`, `.kiro/specs/mcp-gate/tasks.md`, `README.md`, `docs/architecture.md`, `packages/gate/src/bounded-walk.test.ts`, `packages/gate/src/bounded-walk.ts`, `packages/gate/src/head-reader.test.ts`, `packages/gate/src/head-reader.ts`, `packages/gate/src/journal.noexec.test.ts`, `packages/gate/src/journal.test.ts`, `packages/gate/src/journal.ts`, `packages/gate/src/no-child-process.test.ts`
 
+## 2026-12-02T20:57:46.909Z — kiro-cli
+
+- **Session:** sess_7a9
+- **Branch or commit:** main
+- **Spec task files changed:** none
+- **Files changed this session:** `README.md`, `docs/provenance.md`
+
+## 2026-12-02T20:58:13.365Z — kiro-cli
+
+- **Session:** sess_8cd
+- **Branch or commit:** main
+- **Spec task files changed:** none
+- **Files changed this session:** `docs/provenance.md`
+
