@@ -485,6 +485,16 @@
         "executionId": "af1e04c0-6cfd-49a3-8da4-b885b10ea17a",
         "chatSessionId": "sess_afce6818-f676-42e2-a2d0-bfbaf080018f",
         "timestamp": 1796132629148
+      },
+      {
+        "executionId": "2c759326-4e9a-48e8-96bd-05448ff79d5d",
+        "chatSessionId": "sess_5833a8d6-51fd-4397-9b24-f03d72b7b983",
+        "timestamp": 1796208989284
+      },
+      {
+        "executionId": "2c759326-4e9a-48e8-96bd-05448ff79d5d",
+        "chatSessionId": "sess_5833a8d6-51fd-4397-9b24-f03d72b7b983",
+        "timestamp": 1796209285273
       }
     ],
     "13.1 Implement `scripts/capture-fixtures.ts` issuing real network requests to PyPI, npm, and OSV.dev": [
@@ -497,6 +507,52 @@
         "executionId": "af1e04c0-6cfd-49a3-8da4-b885b10ea17a",
         "chatSessionId": "sess_afce6818-f676-42e2-a2d0-bfbaf080018f",
         "timestamp": 1796133392490
+      },
+      {
+        "executionId": "2c759326-4e9a-48e8-96bd-05448ff79d5d",
+        "chatSessionId": "sess_5833a8d6-51fd-4397-9b24-f03d72b7b983",
+        "timestamp": 1796208989314
+      },
+      {
+        "executionId": "2c759326-4e9a-48e8-96bd-05448ff79d5d",
+        "chatSessionId": "sess_5833a8d6-51fd-4397-9b24-f03d72b7b983",
+        "timestamp": 1796209225315
+      }
+    ],
+    "13.2 Create a sample `requirements.txt` manifest in `fixtures/` containing approximately 15 packages drawn from the captured PyPI fixtures": [
+      {
+        "executionId": "2c759326-4e9a-48e8-96bd-05448ff79d5d",
+        "chatSessionId": "sess_5833a8d6-51fd-4397-9b24-f03d72b7b983",
+        "timestamp": 1796209227598
+      },
+      {
+        "executionId": "2c759326-4e9a-48e8-96bd-05448ff79d5d",
+        "chatSessionId": "sess_5833a8d6-51fd-4397-9b24-f03d72b7b983",
+        "timestamp": 1796209283452
+      }
+    ],
+    "13.3 Create a sample `package.json` manifest in `fixtures/` containing approximately 15 packages drawn from the captured npm fixtures": [
+      {
+        "executionId": "2c759326-4e9a-48e8-96bd-05448ff79d5d",
+        "chatSessionId": "sess_5833a8d6-51fd-4397-9b24-f03d72b7b983",
+        "timestamp": 1796209229501
+      },
+      {
+        "executionId": "2c759326-4e9a-48e8-96bd-05448ff79d5d",
+        "chatSessionId": "sess_5833a8d6-51fd-4397-9b24-f03d72b7b983",
+        "timestamp": 1796209285260
+      }
+    ],
+    "13.4 Write full-round fixture-based audit acceptance test": [
+      {
+        "executionId": "2c759326-4e9a-48e8-96bd-05448ff79d5d",
+        "chatSessionId": "sess_5833a8d6-51fd-4397-9b24-f03d72b7b983",
+        "timestamp": 1796209291259
+      },
+      {
+        "executionId": "2c759326-4e9a-48e8-96bd-05448ff79d5d",
+        "chatSessionId": "sess_5833a8d6-51fd-4397-9b24-f03d72b7b983",
+        "timestamp": 1796209503812
       }
     ]
   }

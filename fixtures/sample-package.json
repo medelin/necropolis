@@ -1,0 +1,23 @@
+{
+  "name": "ghost-fleet-sample",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Sample npm manifest for the Necropolis fixture suite (Req 9.3). All 15 dependencies are exact pins drawn from the captured npm fixtures, in the pinned order of NPM_TARGETS in scripts/capture-fixtures.ts, so the recorded OSV querybatch fixture (sha256-keyed on the request body) applies unchanged.",
+  "dependencies": {
+    "express": "4.21.2",
+    "request": "2.88.0",
+    "chalk": "5.3.0",
+    "lodash": "4.17.21",
+    "left-pad": "1.3.0",
+    "ms": "2.1.3",
+    "debug": "4.3.4",
+    "tslint": "6.1.3",
+    "node-uuid": "1.4.8",
+    "colors": "1.4.0",
+    "uuid": "8.3.2",
+    "mkdirp": "0.5.6",
+    "moment": "2.29.4",
+    "minimist": "1.2.8",
+    "core-js": "3.35.0"
+  }
+}

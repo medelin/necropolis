@@ -31,12 +31,20 @@
  *   node scripts/capture-fixtures.ts
  */
 
-import { mkdir, writeFile, rm } from "node:fs/promises";
+import { mkdir, writeFile, rm, access, readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const repoRoot = fileURLToPath(new URL("..", import.meta.url));
 const fixturesDir = join(repoRoot, "fixtures");
+
+/**
+ * By default the capture is INCREMENTAL: a fixture that already exists on
+ * disk is left untouched (preserving its original `capturedAt`), and only
+ * genuinely missing fixtures are fetched.  Pass `--force` to re-capture
+ * everything with a fresh `capturedAt` stamp.
+ */
+const force = process.argv.includes("--force");
 
 /** Stamp merged into every fixture envelope. */
 const capturedAt = new Date().toISOString();
@@ -55,56 +63,78 @@ interface PypiTarget {
  * PyPI packages: the 10 of the sample requirements manifest (plus the
  * yanked-release case `cryptography 37.0.3`), and extras chosen to span
  * healthy / adrift / wreck states.
+ *
+ * The `pinned` versions below are the pins of the FULL sample
+ * `requirements.txt` manifest that tasks 13.2/13.4 use (15 packages, all
+ * pinned — the OSV batch fixtures were captured for exactly this set, in
+ * manifest order):
+ *
+ *   requests==2.28.0      nose==1.3.7          pycrypto==2.6.1
+ *   pyyaml==6.0.1         cryptography==37.0.3 flask==2.3.3
+ *   jinja2==3.1.2         six==1.16.0          urllib3==1.26.18
+ *   meld3==1.0.0          distribute==0.7.3    pytest==7.4.3
+ *   certifi==2023.11.17   idna==3.6            markupsafe==2.1.3
+ *
+ * `babel`, `itsdangerous` and `werkzeug` are captured as additional
+ * (unpinned) extras for state coverage.
  */
 const PYPI_TARGETS: PypiTarget[] = [
   { name: "requests", pinned: "2.28.0" },
-  { name: "flask" },
+  { name: "flask", pinned: "2.3.3" },
   { name: "nose", pinned: "1.3.7" },
-  { name: "jinja2" },
+  { name: "jinja2", pinned: "3.1.2" },
   { name: "pycrypto", pinned: "2.6.1" },
   { name: "pyyaml", pinned: "6.0.1" },
-  { name: "six" },
-  { name: "urllib3" },
-  { name: "distribute" },
-  { name: "meld3" },
+  { name: "six", pinned: "1.16.0" },
+  { name: "urllib3", pinned: "1.26.18" },
+  { name: "distribute", pinned: "0.7.3" },
+  { name: "meld3", pinned: "1.0.0" },
   { name: "cryptography", pinned: "37.0.3" },
-  { name: "pytest" },
-  { name: "certifi" },
-  { name: "idna" },
-  { name: "markupsafe" },
-  { name: "werkzeug" },
+  { name: "pytest", pinned: "7.4.3" },
+  { name: "certifi", pinned: "2023.11.17" },
+  { name: "idna", pinned: "3.6" },
+  { name: "markupsafe", pinned: "2.1.3" },
   { name: "itsdangerous" },
   { name: "babel" },
+  { name: "werkzeug" },
 ];
 
 /**
- * npm packages: the 10 of the sample package.json manifest plus extras
- * spanning healthy, adrift, and wreck (deprecated) states.
+ * npm packages: the 15 of the sample package.json manifest (all exact
+ * pins, matching the npm OSV batch below) plus `postcss` as an extra
+ * captured for state coverage.  npm pinned data comes from the full
+ * packument (`<name>-full.json`), so `pinned` here only documents the
+ * sample manifest's pins.
  */
 const NPM_TARGETS: Array<{ name: string; pinned?: string }> = [
-  { name: "express" },
+  { name: "express", pinned: "4.21.2" },
   { name: "request", pinned: "2.88.0" },
-  { name: "chalk" },
-  { name: "lodash" },
-  { name: "left-pad" },
-  { name: "ms" },
+  { name: "chalk", pinned: "5.3.0" },
+  { name: "lodash", pinned: "4.17.21" },
+  { name: "left-pad", pinned: "1.3.0" },
+  { name: "ms", pinned: "2.1.3" },
   { name: "debug", pinned: "4.3.4" },
-  { name: "tslint" },
-  { name: "node-uuid" },
-  { name: "colors" },
-  { name: "uuid" },
-  { name: "mkdirp" },
-  { name: "moment" },
-  { name: "minimist" },
+  { name: "tslint", pinned: "6.1.3" },
+  { name: "node-uuid", pinned: "1.4.8" },
+  { name: "colors", pinned: "1.4.0" },
+  { name: "uuid", pinned: "8.3.2" },
+  { name: "mkdirp", pinned: "0.5.6" },
+  { name: "moment", pinned: "2.29.4" },
+  { name: "minimist", pinned: "1.2.8" },
+  { name: "core-js", pinned: "3.35.0" },
   { name: "postcss" },
-  { name: "core-js" },
 ];
 
-/** OSV querybatch bodies (must mirror the sample manifests' pinned set). */
+/**
+ * OSV querybatch bodies (must mirror the sample manifests' pinned set).
+ * Batches 0–2 mirror the inline test manifests of
+ * `audit.fixture.test.ts`; batches 3–4 mirror the FULL sample manifests
+ * of tasks 13.2/13.3 (15 packages each, all pinned, in manifest order).
+ */
 const OSV_BATCHES: Array<Array<{ name: string; ecosystem: string; version: string }>> = [
   // Single query — used by the OSV client fixture tests.
   [{ name: "requests", ecosystem: "PyPI", version: "2.28.0" }],
-  // Sample requirements.txt pinned set (manifest order).
+  // Inline requirements.txt pinned set (manifest order).
   [
     { name: "requests", ecosystem: "PyPI", version: "2.28.0" },
     { name: "nose", ecosystem: "PyPI", version: "1.3.7" },
@@ -112,10 +142,46 @@ const OSV_BATCHES: Array<Array<{ name: string; ecosystem: string; version: strin
     { name: "pyyaml", ecosystem: "PyPI", version: "6.0.1" },
     { name: "cryptography", ecosystem: "PyPI", version: "37.0.3" },
   ],
-  // Sample package.json pinned set (manifest order).
+  // Inline package.json exact-pin set (manifest order).
   [
     { name: "request", ecosystem: "npm", version: "2.88.0" },
     { name: "debug", ecosystem: "npm", version: "4.3.4" },
+  ],
+  // FULL sample requirements.txt (tasks 13.2/13.4) — 15 pinned packages.
+  [
+    { name: "requests", ecosystem: "PyPI", version: "2.28.0" },
+    { name: "nose", ecosystem: "PyPI", version: "1.3.7" },
+    { name: "pycrypto", ecosystem: "PyPI", version: "2.6.1" },
+    { name: "pyyaml", ecosystem: "PyPI", version: "6.0.1" },
+    { name: "cryptography", ecosystem: "PyPI", version: "37.0.3" },
+    { name: "flask", ecosystem: "PyPI", version: "2.3.3" },
+    { name: "jinja2", ecosystem: "PyPI", version: "3.1.2" },
+    { name: "six", ecosystem: "PyPI", version: "1.16.0" },
+    { name: "urllib3", ecosystem: "PyPI", version: "1.26.18" },
+    { name: "meld3", ecosystem: "PyPI", version: "1.0.0" },
+    { name: "distribute", ecosystem: "PyPI", version: "0.7.3" },
+    { name: "pytest", ecosystem: "PyPI", version: "7.4.3" },
+    { name: "certifi", ecosystem: "PyPI", version: "2023.11.17" },
+    { name: "idna", ecosystem: "PyPI", version: "3.6" },
+    { name: "markupsafe", ecosystem: "PyPI", version: "2.1.3" },
+  ],
+  // FULL sample package.json (tasks 13.3/13.4) — 15 exact pins.
+  [
+    { name: "express", ecosystem: "npm", version: "4.21.2" },
+    { name: "request", ecosystem: "npm", version: "2.88.0" },
+    { name: "chalk", ecosystem: "npm", version: "5.3.0" },
+    { name: "lodash", ecosystem: "npm", version: "4.17.21" },
+    { name: "left-pad", ecosystem: "npm", version: "1.3.0" },
+    { name: "ms", ecosystem: "npm", version: "2.1.3" },
+    { name: "debug", ecosystem: "npm", version: "4.3.4" },
+    { name: "tslint", ecosystem: "npm", version: "6.1.3" },
+    { name: "node-uuid", ecosystem: "npm", version: "1.4.8" },
+    { name: "colors", ecosystem: "npm", version: "1.4.0" },
+    { name: "uuid", ecosystem: "npm", version: "8.3.2" },
+    { name: "mkdirp", ecosystem: "npm", version: "0.5.6" },
+    { name: "moment", ecosystem: "npm", version: "2.29.4" },
+    { name: "minimist", ecosystem: "npm", version: "1.2.8" },
+    { name: "core-js", ecosystem: "npm", version: "3.35.0" },
   ],
 ];
 
@@ -221,6 +287,16 @@ async function postJson(url: string, body: unknown): Promise<Fetched> {
   }
 }
 
+/** True when the fixture file already exists on disk. */
+async function fixtureExists(rel: string): Promise<boolean> {
+  try {
+    await access(join(fixturesDir, rel));
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 /** Write `body` with the `capturedAt` stamp to `fixtures/<rel>` (compact). */
 async function writeFixture(rel: string, body: unknown): Promise<void> {
   const envelope =
@@ -271,6 +347,10 @@ async function main(): Promise<void> {
   }
   console.log(`\nPyPI: ${pypiJobs.length} requests`);
   await pool(pypiJobs, 4, async (job) => {
+    if (!force && (await fixtureExists(job.rel))) {
+      console.log(`  = ${job.rel} (exists, kept)`);
+      return;
+    }
     const res = await getJson(job.url);
     if (res.ok) {
       await writeFixture(job.rel, res.body);
@@ -294,6 +374,10 @@ async function main(): Promise<void> {
   }
   console.log(`\nnpm: ${npmJobs.length} requests`);
   await pool(npmJobs, 4, async (job) => {
+    if (!force && (await fixtureExists(job.rel))) {
+      console.log(`  = ${job.rel} (exists, kept)`);
+      return;
+    }
     const res = await getJson(job.url);
     if (res.ok) {
       await writeFixture(job.rel, res.body);
@@ -315,14 +399,28 @@ async function main(): Promise<void> {
     };
     const canonical = canonicalizeJson(body);
     const hash = await sha256Hex(canonical);
-    const res = await postJson("https://api.osv.dev/v1/querybatch", body);
-    if (!res.ok) {
-      console.error(`  ✗ batch ${hash}: HTTP ${res.status}`);
-      continue;
+    const rel = `osv/${hash}.json`;
+    let results: Array<{ vulns?: Array<{ id?: string }> }> = [];
+    if (!force && (await fixtureExists(rel))) {
+      // Reuse the recorded batch; still collect its advisory IDs so that
+      // any missing detail fixtures can be fetched below.
+      const existing = JSON.parse(
+        await readFile(join(fixturesDir, rel), "utf8")
+      ) as { results?: Array<{ vulns?: Array<{ id?: string }> }> };
+      results = existing.results ?? [];
+      console.log(`  = osv/${hash.slice(0, 12)}… (exists, kept)`);
+    } else {
+      const res = await postJson("https://api.osv.dev/v1/querybatch", body);
+      if (!res.ok) {
+        console.error(`  ✗ batch ${hash}: HTTP ${res.status}`);
+        continue;
+      }
+      await writeFixture(rel, res.body);
+      results =
+        (res.body as { results?: Array<{ vulns?: Array<{ id?: string }> }> })
+          .results ?? [];
+      console.log(`  ✓ osv/${hash.slice(0, 12)}… (${queries.length} queries)`);
     }
-    await writeFixture(`osv/${hash}.json`, res.body);
-    const results = (res.body as { results?: Array<{ vulns?: Array<{ id?: string }> }> }).results ?? [];
-    console.log(`  ✓ osv/${hash.slice(0, 12)}… (${queries.length} queries)`);
     for (const r of results) {
       for (const v of r?.vulns ?? []) {
         if (typeof v?.id === "string" && v.id.length > 0) advisoryIds.add(v.id);
@@ -334,6 +432,11 @@ async function main(): Promise<void> {
   const detailIds = [...advisoryIds].sort();
   console.log(`\nOSV: ${detailIds.length} advisory-detail requests`);
   await pool(detailIds, 4, async (id) => {
+    const rel = `osv/${id}.json`;
+    if (!force && (await fixtureExists(rel))) {
+      console.log(`  = ${rel} (exists, kept)`);
+      return;
+    }
     const res = await getJson(`https://api.osv.dev/v1/vulns/${id}`);
     if (res.ok) {
       await writeFixture(`osv/${id}.json`, res.body);

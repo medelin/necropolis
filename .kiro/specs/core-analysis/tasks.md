@@ -230,21 +230,21 @@ Build the pure analysis engine in `packages/core` — a TypeScript ES-module pac
 - [x] 12. Checkpoint — Ensure all unit and property tests pass
   - Ensure all tests pass, ask the user if questions arise.
 
-- [-] 13. Fixture capture script and full audit acceptance test
-  - [ ] 13.1 Implement `scripts/capture-fixtures.ts` issuing real network requests to PyPI, npm, and OSV.dev
+- [x] 13. Fixture capture script and full audit acceptance test
+  - [x] 13.1 Implement `scripts/capture-fixtures.ts` issuing real network requests to PyPI, npm, and OSV.dev
     - Capture PyPI data for: `nose`, `pycrypto`, and at least 13 additional packages spanning healthy, adrift, and wreck states
     - Capture npm data for: `request`, `left-pad`, `node-uuid`, `tslint`, and at least 11 additional packages
     - Write raw responses to `fixtures/pypi/`, `fixtures/npm/`, and `fixtures/osv/` using the fixture-fetch path conventions
     - Embed the capture date as a `capturedAt` field in each fixture file's JSON envelope so age-based tests can use it as the reference clock (Req 9.5)
     - _Requirements: 9.1–9.3, 9.5_
 
-  - [ ] 13.2 Create a sample `requirements.txt` manifest in `fixtures/` containing approximately 15 packages drawn from the captured PyPI fixtures
+  - [x] 13.2 Create a sample `requirements.txt` manifest in `fixtures/` containing approximately 15 packages drawn from the captured PyPI fixtures
     - _Requirements: 9.3_
 
-  - [ ] 13.3 Create a sample `package.json` manifest in `fixtures/` containing approximately 15 packages drawn from the captured npm fixtures
+  - [x] 13.3 Create a sample `package.json` manifest in `fixtures/` containing approximately 15 packages drawn from the captured npm fixtures
     - _Requirements: 9.3_
 
-  - [ ]* 13.4 Write full-round fixture-based audit acceptance test
+  - [x]* 13.4 Write full-round fixture-based audit acceptance test
     - Run `audit()` in fixture mode against both sample manifests using `capturedAt` from the fixture envelope as the reference clock
     - Assert the returned `AuditResult` for each manifest conforms to the JSON schema
     - Assert known states for key packages (e.g. `nose` → `wreck`, `pycrypto` → `wreck` with `contaminated: true`, `request` → `wreck`, `left-pad` → `wreck`)

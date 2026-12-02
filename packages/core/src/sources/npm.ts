@@ -120,8 +120,18 @@ async function fetchJsonDoc<T>(
 function repositoryUrlFrom(
   repo: { url?: string } | string | undefined
 ): string | undefined {
-  if (typeof repo === "string") return repo;
-  return repo?.url ?? undefined;
+  const raw = typeof repo === "string" ? repo : repo?.url;
+  if (raw === undefined) return undefined;
+  // npm packuments allow repository shorthand: "github:owner/repo" and
+  // "owner/repo". Normalise both to an https URL (evidence source_url must
+  // be a valid URI, Req 8.5)…
+  const gh = /^github:([^/\s]+)\/(.+?)(?:\.git)?$/i.exec(raw);
+  if (gh) return `https://github.com/${gh[1]}/${gh[2]}`;
+  if (/^[\w.-]+\/[\w.-]+$/.test(raw)) return `https://github.com/${raw}`;
+  // …and drop anything that is still not a URI rather than emitting an
+  // invalid evidence source_url.
+  if (!/^[a-z][a-z0-9+.-]*:\/\//i.test(raw)) return undefined;
+  return raw;
 }
 
 // ---------------------------------------------------------------------------
