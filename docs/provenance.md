@@ -70,6 +70,21 @@ at 0.00 before session 22 and at 64.87 after session 31. Trusted tools in every 
 | 30 | kiro-cli 3.8.1, V3, spec mode, `--resume-id` | assistant | `mcp-gate`: tasks phase (11 entries; none executed) | `.kiro/specs/mcp-gate/tasks.md` | 4.10 | draft; `9ef792f` |
 | 31 | kiro-cli 3.8.1, V3, `--no-interactive --mode spec`, model `auto` | assistant | second security fix from the same review: Markdown-injection gaps in `report/markdown.ts` (backslash, backticks, lone CR, control characters); criterion 10.10 and task 16 | `report/markdown.ts` + tests, spec files | 3.78 | 238 tests pass; `c66cea4` |
 
+### Sessions of 2 December 2026, after the owner's acceptance (12:50 CET)
+
+The owner accepted the specs `orbit-scene` and `mcp-gate` with five rulings (npm repository URL
+mapping, fail-open kept, Sound toggle with a git-ignored track, `packages/web`, hook contract taken
+from a probe run outside the repository). Same surface for every row unless stated: kiro-cli 3.8.1,
+`--v3 --no-interactive --mode spec`, model `auto`, trusted tools
+`fs_read,fs_write,execute_bash,grep,glob,code`, started by the assistant. Credits are the
+difference of the `kiroween26` counter before and after the session (84.50 after session 32).
+After each session the assistant ran the tests, type check and build itself before committing.
+
+| # | Prompt (summary) | Files produced | Credits used | Outcome / commit |
+|---|---|---|---|---|
+| 32 | write the five rulings into the specs (spec text only): Requirement 10 of `core-analysis` and new task 17; `orbit-scene` Requirement 19 and task 13 (Sound toggle); `mcp-gate` verified hook contract, task 1 recorded as answered by the external probe | 9 spec files under `.kiro/specs/` | 19.63 | `c1a53b4` |
+| 33 | Task 17 of `core-analysis`: map `git+https://`, `git+ssh://`, `git://` and `github:` npm repository values to a validated `https://` URL | `sources/npm.ts`, two test files, task status | 3.78 | 262 tests pass, `tsc` clean; see git log "Task 17" |
+
 ## Files written outside Kiro
 
 | File | Written by | Why not in Kiro |
