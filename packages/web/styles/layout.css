@@ -73,3 +73,27 @@
   cursor: pointer;
   text-align: left;
 }
+
+/* Input group: sample link, paste label above a 4-row text area. File input and scan sit in the header above it. */
+.input-panel {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 0.5rem;
+  max-width: 48rem;
+  margin: 0 0 1rem;
+  padding: 0.75rem 1rem;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+.input-panel > p { margin: 0; }
+.input-panel label { display: block; }
+.input-panel textarea { display: block; width: 100%; max-width: 100%; resize: vertical; }
+
+/* The page never scrolls sideways: every container may shrink to the viewport. */
+html { overflow-x: hidden; }
+body { max-width: 100%; }
+main, #view, #scene, #scene-view { min-width: 0; max-width: 100%; }
+/* Clear space between the summary / input block and the scene. */
+#view { margin-top: 1rem; }

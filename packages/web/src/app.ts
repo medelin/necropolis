@@ -3,7 +3,9 @@
 import { audit } from '@necropolis/core';
 import type { AuditResult, CoreDeps } from '@necropolis/core';
 import { el } from './dom';
+import { EXPLAINER_ID, buildExplainer } from './explainer';
 import { readManifestInput } from './input';
+import { createMotionControl } from './motion';
 import { SAMPLE_CAPTURED_AT, liveDeps } from './modes';
 import { runSample } from './sample';
 import { openShipsLog } from './shipslog';
@@ -40,8 +42,7 @@ export function mountApp(root: HTMLElement, options: AppOptions = {}): AppHandle
   const fileLabel = el('label', { for: 'manifest-file' }, 'Manifest file (requirements.txt or package.json)');
   const textArea = el('textarea', {
     id: 'manifest-text',
-    rows: '6',
-    cols: '60',
+    rows: '4',
     spellcheck: 'false',
   });
   const textLabel = el('label', { for: 'manifest-text' }, 'Or paste a manifest');
@@ -174,8 +175,9 @@ export function mountApp(root: HTMLElement, options: AppOptions = {}): AppHandle
 
   const intro = el('p');
   intro.appendChild(sampleLink);
-  const controls = el('div', { id: 'controls' });
-  controls.append(textLabel, textArea);
+  // One visual group: the sample link, then the paste label above its text area.
+  const controls = el('div', { id: 'controls', class: 'input-panel' });
+  controls.append(intro, textLabel, textArea);
 
   // Header: the static page (index.html) provides skip link, logo and `#header-controls`; a bare root
   // (tests, embedding) gets the same chrome built here.
@@ -199,6 +201,14 @@ export function mountApp(root: HTMLElement, options: AppOptions = {}): AppHandle
   headerControls.insertBefore(fileGroup, motionSlot);
   headerControls.insertBefore(scanButton, motionSlot);
   headerControls.insertBefore(toggle.element, motionSlot);
+  const explainer = buildExplainer();
+  headerControls.insertBefore(explainer.headerLink, motionSlot);
+  // The Motion toggle goes into its header slot; it also applies the stored state to the page.
+  motionSlot.appendChild(createMotionControl(doc).element);
+  const openExplainerFromHash = (): void => {
+    if (window.location.hash === `#${EXPLAINER_ID}`) explainer.open();
+  };
+  window.addEventListener('hashchange', openExplainerFromHash);
 
   skipLink.addEventListener('click', (event) => {
     event.preventDefault();
@@ -209,8 +219,8 @@ export function mountApp(root: HTMLElement, options: AppOptions = {}): AppHandle
   root.append(
     ...chrome,
     summary.element,
-    intro,
     controls,
+    explainer.element,
     scanStatus,
     inputMessage,
     captureDate,
@@ -220,5 +230,6 @@ export function mountApp(root: HTMLElement, options: AppOptions = {}): AppHandle
   );
 
   startFromHash();
+  openExplainerFromHash();
   return { whenIdle: () => running };
 }

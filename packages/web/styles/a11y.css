@@ -1,0 +1,26 @@
+/* SPDX-License-Identifier: AGPL-3.0-only */
+/* Focus ring: 3 px --running on every interactive element (Requirement 13.5). Tokens only. */
+
+a[href]:focus-visible,
+button:focus-visible,
+input:focus-visible,
+textarea:focus-visible,
+select:focus-visible,
+summary:focus-visible,
+[tabindex]:not([tabindex='-1']):focus-visible,
+#manifest-view:focus-visible,
+.explainer-link:focus-visible,
+.explainer > summary:focus-visible,
+.skip-link:focus-visible,
+.name-button:focus-visible {
+  outline: 3px solid var(--running);
+  outline-offset: 2px;
+}
+
+/* Scene objects are SVG groups: the ring is drawn on the 44 unit hit area instead of an outline. */
+.scene-object:focus-visible { outline: none; }
+.scene-object:focus-visible .hit {
+  stroke: var(--running);
+  stroke-width: 3;
+  rx: 6;
+}

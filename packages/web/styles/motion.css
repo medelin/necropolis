@@ -1,0 +1,72 @@
+/* SPDX-License-Identifier: AGPL-3.0-only */
+/* CSS-only animations of the orbit scene (design-system.md, "Motion"). Slow: none shorter than 1 s,
+   so nothing blinks faster than once per second.
+   Gate: src/motion.ts sets data-motion="on" and --motion: 1 on the root only when the Motion toggle is on
+   and prefers-reduced-motion does not match. Without it no animation exists and every object shows its
+   final, static state. Transforms use the individual `rotate` and `translate` properties so they add to
+   the drift angle set in the SVG `transform` attribute. */
+
+:root[data-motion='on'] .running-light {
+  animation: fleet-lights 2.4s ease-in-out infinite;
+}
+
+:root[data-motion='on'] .engine,
+:root[data-motion='on'] .engine-glow {
+  animation: engine-glow 3s ease-in-out infinite;
+}
+
+:root[data-motion='on'] .drift-hull {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: hull-drift 40s ease-in-out infinite;
+}
+
+:root[data-motion='on'] .debris {
+  animation: debris-float 30s ease-in-out infinite;
+}
+
+:root[data-motion='on'] .contamination-ring {
+  animation: ring-pulse 3.6s ease-in-out infinite;
+}
+
+@keyframes fleet-lights {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.55; }
+}
+
+@keyframes engine-glow {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.6; }
+}
+
+/* Plus or minus 6 degrees around the drift angle. */
+@keyframes hull-drift {
+  0%, 100% { rotate: -6deg; }
+  50% { rotate: 6deg; }
+}
+
+@keyframes debris-float {
+  0%, 100% { translate: 0 0; }
+  50% { translate: 3px -2px; }
+}
+
+@keyframes ring-pulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.45; }
+}
+
+/* Safety net: whatever the script state, reduced motion and "off" stop every animation. */
+@media (prefers-reduced-motion: reduce) {
+  :root .running-light, :root .engine, :root .engine-glow, :root .drift-hull,
+  :root .debris, :root .contamination-ring {
+    animation: none !important;
+  }
+}
+
+/* The Motion toggle in the header: 44 px target, label short enough for 390 px. */
+.motion-toggle {
+  min-width: 44px;
+  min-height: 44px;
+  white-space: nowrap;
+}
+.motion-toggle:disabled { cursor: not-allowed; opacity: 0.8; }

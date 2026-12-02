@@ -3,7 +3,15 @@
 import { describe, it, expect } from 'vitest';
 import fc from 'fast-check';
 import type { AuditResult, ScoredPackage, State } from '@necropolis/core';
-import { layout, type LayoutVariant, type SceneObject } from './layout.js';
+import {
+  BAND_PAD_TOP,
+  LABEL_GAP_Y,
+  ROW_GAP,
+  layout,
+  objectExtent,
+  type LayoutVariant,
+  type SceneObject,
+} from './layout.js';
 import { visibleLabelBoxes } from './shapes.js';
 
 const STATES: State[] = ['alive', 'adrift', 'wreck', 'unknown'];
@@ -13,7 +21,7 @@ function makePackage(i: number, state: State, contaminated: boolean, nameSeed: s
     entry: { name: `${nameSeed}-${i}`, ecosystem: i % 2 === 0 ? 'pypi' : 'npm' },
     state,
     contaminated,
-    ringCount: contaminated ? 1 : 0,
+    ringCount: (contaminated ? (i % 3) + 1 : 0) as 0 | 1 | 2 | 3, // 1, 2 or 3 rings, so the largest ring matters
     advisoryCount: contaminated ? 1 + ((i * 37) % 150) : 0,
     // Dates and signals give every state its longest label ("silent since 2021", "last release 2021").
     lastPublishedAt: state === 'unknown' ? undefined : '2021-05-01T00:00:00Z',
@@ -140,6 +148,59 @@ describe('Property 1: placement never overlaps (objects and labels) and never le
               if (a.left < b.right - EPS && b.left < a.right - EPS && a.top < b.bottom - EPS && b.top < a.bottom - EPS) {
                 throw new Error(`label of ${a.owner} overlaps label of ${b.owner}`);
               }
+            }
+          }
+        }),
+        { numRuns: 100 },
+      );
+    });
+
+    it(`full extent (rings, badge, buoy) and label block lie inside the band and the viewBox, label block below the largest ring (${variant})`, () => {
+      fc.assert(
+        fc.property(resultArb, (result) => {
+          const lay = layout(result, variant);
+          let bandBottom = 0;
+          for (const band of lay.bands) {
+            const r = band.region;
+            expect(r.y).toBeGreaterThanOrEqual(bandBottom - EPS); // bands do not overlap
+            bandBottom = r.y + r.height;
+            expect(bandBottom).toBeLessThanOrEqual(lay.height + EPS);
+            for (const o of band.objects) {
+              const e = objectExtent(o.pkg, o.scale);
+              const boxes = visibleLabelBoxes(o.pkg, o);
+              // Label block starts below the extent bottom (largest ring included) with a gap.
+              for (const b of boxes) expect(b.top).toBeGreaterThanOrEqual(o.y + e.bottom + LABEL_GAP_Y - EPS);
+              const labelBottom = Math.max(o.y + e.bottom, ...boxes.map((b) => b.bottom));
+              expect(o.y + e.top).toBeGreaterThanOrEqual(r.y + BAND_PAD_TOP - EPS); // clear of the band's top edge
+              expect(labelBottom).toBeLessThanOrEqual(r.y + r.height + EPS);
+              expect(o.x + e.left).toBeGreaterThanOrEqual(r.x - EPS);
+              expect(o.x + e.right).toBeLessThanOrEqual(r.x + r.width + EPS);
+              expect(o.x + e.left).toBeGreaterThanOrEqual(-EPS);
+              expect(o.x + e.right).toBeLessThanOrEqual(lay.width + EPS);
+              expect(o.y + e.top).toBeGreaterThanOrEqual(-EPS);
+            }
+          }
+        }),
+        { numRuns: 100 },
+      );
+    });
+
+    it(`row pitch is at least extent + label block + gap, so a row never touches the one above (${variant})`, () => {
+      fc.assert(
+        fc.property(resultArb, (result) => {
+          const lay = layout(result, variant);
+          for (const band of lay.bands) {
+            const rows = [...new Set(band.objects.map((o) => o.y.toFixed(6)))].map(Number).sort((a, b) => a - b);
+            for (let i = 1; i < rows.length; i++) {
+              const above = band.objects.filter((o) => o.y === rows[i - 1]);
+              const below = band.objects.filter((o) => o.y === rows[i]);
+              const aboveBottom = Math.max(
+                ...above.map((o) =>
+                  Math.max(o.y + objectExtent(o.pkg, o.scale).bottom, ...visibleLabelBoxes(o.pkg, o).map((b) => b.bottom)),
+                ),
+              );
+              const belowTop = Math.min(...below.map((o) => o.y + objectExtent(o.pkg, o.scale).top));
+              expect(belowTop - aboveBottom).toBeGreaterThanOrEqual(ROW_GAP - EPS);
             }
           }
         }),

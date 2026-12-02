@@ -48,7 +48,7 @@ describe('buildScene', () => {
       expect(g.getAttribute('tabindex')).toBe('0');
       expect(g.querySelector('title')?.textContent).toContain(g.getAttribute('data-package')!);
     }
-    expect(svg.getAttribute('viewBox')).toMatch(/^0 0 (1600 900|390 \d+(\.\d+)?)$/);
+    expect(svg.getAttribute('viewBox')).toMatch(/^0 0 (1600 \d+(\.\d+)?|390 \d+(\.\d+)?)$/);
   });
 
   it('shows band counters equal to the audit summary', () => {
@@ -114,11 +114,11 @@ describe('app mounts the scene above the table', () => {
   });
 
   it('renders scene before table and re-renders on viewport change without a new audit', async () => {
-    let listener: (() => void) | undefined;
+    const listeners: Array<() => void> = [];
     const mql = {
       matches: false,
       addEventListener: (_: string, fn: () => void) => {
-        listener = fn;
+        listeners.push(fn);
       },
     };
     vi.stubGlobal('matchMedia', () => mql);
@@ -136,7 +136,7 @@ describe('app mounts the scene above the table', () => {
     expect(scene.compareDocumentPosition(table) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
 
     mql.matches = true;
-    listener!();
+    listeners.forEach((fn) => fn());
     expect(root.querySelector('#scene svg.scene-narrow')).not.toBeNull();
     expect(sample).toHaveBeenCalledTimes(1);
   });

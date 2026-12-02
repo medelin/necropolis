@@ -28,6 +28,11 @@ export interface SceneObject {
   labelChars: number;
   /** 3 when the row pitch leaves room for the name, release and advisory lines; otherwise 1 (name only). */
   labelLines: 1 | 3;
+  /**
+   * Top of the label block relative to the object centre: the band's largest extent bottom (largest
+   * ring included) plus `LABEL_GAP_Y`. Shared by the whole band, so labels of a row line up.
+   */
+  labelTop: number;
 }
 
 export interface LayoutResult {
@@ -67,8 +72,6 @@ export const LABEL_MAX_CHARS = 17;
 export const FULL_LABEL_PITCH = LABEL_MAX_CHARS * LABEL_CHAR_WIDTH + LABEL_GAP;
 /** Smallest row pitch at which the name, release and advisory lines (15 units apart) stay clear of the next row. */
 export const LABEL_LINES_MIN_PITCH = 60;
-/** Space kept below the last band so the labels of its last row stay inside the viewBox. */
-const LABEL_RESERVE = 30;
 /** Safety margin kept between a slot centre and the band region edge, and between slots. */
 const EDGE_MARGIN = 4;
 
@@ -102,9 +105,8 @@ function bandOf(state: State): BandModel['id'] {
 
 /**
  * Half-extent (in viewBox units) of a slot's effective footprint: half the hit area plus the
- * maximum possible jitter magnitude, plus the edge margin. Slot pitch and region insets are
- * built from this so the ±jitter can never push an object outside its reserved cell or into
- * a neighbour's cell.
+ * maximum possible jitter magnitude, plus the edge margin. Column pitch is built from this so the
+ * jitter can never push an object into a neighbour's cell.
  */
 function slotHalfExtent(scale: 1 | 0.57): number {
   const objectSize = scale === 1 ? BASE_SIZE : SMALL_SIZE;
@@ -121,48 +123,147 @@ function jitterOf(name: string): number {
   return (checksum(name) % span) - JITTER_MAX;
 }
 
+// --- Object extent ------------------------------------------------------------------------------
+/** Contamination ring geometry (shared with shapes.ts): radius of ring 1, growth per ring, badge. */
+export const RING_BASE_RADIUS = 30;
+export const RING_STEP = 5;
+export const BADGE_OFFSET = 28;
+export const BADGE_RADIUS = 10;
+/** Half the stroke width of the widest outline, added to every drawn extent. */
+const STROKE_PAD = 0.75;
+
+/** Box relative to the object centre, in viewBox units (y grows downwards). */
+export interface Extent {
+  left: number;
+  right: number;
+  top: number;
+  bottom: number;
+}
+
 /**
- * Place the objects of one band inside its region on a grid sized so that every slot's
- * footprint (hit area + jitter + margin) fits without overlapping a neighbour, regardless
- * of how many objects land in the band (including all packages in a single band).
+ * Full drawn extent of one object, relative to its centre: art (hull, engine glow, debris, buoy
+ * plate), hit area, the largest contamination ring and the advisory badge. The label block is not
+ * part of it; it starts below `extent.bottom` (see `LABEL_GAP_Y`).
+ */
+export function objectExtent(pkg: ScoredPackage, scale: 1 | 0.57): Extent {
+  const s = scale;
+  const hit = Math.max(BASE_SIZE * s, MIN_HIT_AREA) / 2;
+  // Art lives in a box of x -34..26, y -39..11 (at scale 1): engine glow, buoy glow, rotated hull.
+  const e: Extent = {
+    left: Math.min(-hit, -34 * s),
+    right: Math.max(hit, 26 * s),
+    top: Math.min(-hit, -39 * s),
+    bottom: Math.max(hit, 11 * s),
+  };
+  if (pkg.contaminated) {
+    const cy = -10 * s;
+    if (pkg.ringCount > 0) {
+      const r = (RING_BASE_RADIUS + (pkg.ringCount - 1) * RING_STEP) * s + STROKE_PAD;
+      e.left = Math.min(e.left, -r);
+      e.right = Math.max(e.right, r);
+      e.top = Math.min(e.top, cy - r);
+      e.bottom = Math.max(e.bottom, cy + r);
+    }
+    const bx = BADGE_OFFSET * s;
+    const by = cy - 28 * s;
+    const br = BADGE_RADIUS + STROKE_PAD;
+    e.left = Math.min(e.left, bx - br);
+    e.right = Math.max(e.right, bx + br);
+    e.top = Math.min(e.top, by - br);
+  }
+  return e;
+}
+
+// --- Vertical metrics ---------------------------------------------------------------------------
+/** Height of one label line (box from cap line to just below the baseline). */
+export const LABEL_LINE_STEP = 15;
+/** Clear space between the object's extent (largest ring included) and the label block. */
+export const LABEL_GAP_Y = 6;
+/** Clear space between one row's label block and the next row's extent. */
+export const ROW_GAP = 8;
+/** Space between a band's top edge and the extent of its first row. */
+export const BAND_PAD_TOP = 16;
+/** Space between the last row and the band's bottom edge. */
+export const BAND_PAD_BOTTOM = 8;
+/** Space above the first band, inside the viewBox. */
+export const SCENE_PAD_TOP = 8;
+/** Space below the last band. */
+const SCENE_PAD_BOTTOM = 6;
+/** Smallest height of a band that holds objects, and of an empty band (label and counter only). */
+const MIN_BAND = 110;
+const MIN_EMPTY_BAND = 60;
+/** Wide viewBox height when the content is smaller (Requirement 7.1); it grows only when the content needs more. */
+export const WIDE_BASE_HEIGHT = 900;
+/** Above this total height the wide scene packs bands of more than two rows densely (name-only labels). */
+const FULL_MODE_MAX_HEIGHT = 1500;
+/** Share of spare wide height per band; the Wreck band (graveyard orbit) is the main band. */
+const SPARE_WEIGHT: Record<BandModel['id'], number> = { formation: 1, adrift: 1, graveyard: 4, nosignal: 1 };
+
+interface BandPlan {
+  scale: 1 | 0.57;
+  cols: number;
+  rows: number;
+  colPitch: number;
+  labelChars: number;
+  labelLines: 1 | 3;
+  up: number; // largest extent above the object centre
+  down: number; // largest extent below the object centre
+  rowMin: number; // smallest row pitch: extent + label block + gap
+  tail: number; // extra space under the last row for labels of compact objects (shown on focus)
+  need: number; // smallest band height
+}
+
+function planBand(pkgs: ScoredPackage[], width: number, full: boolean): BandPlan {
+  const n = pkgs.length;
+  const scale: 1 | 0.57 = n > SHRINK_THRESHOLD ? 0.57 : 1;
+  if (n === 0) {
+    return { scale, cols: 1, rows: 0, colPitch: width, labelChars: 0, labelLines: 1, up: 0, down: 0, rowMin: 0, tail: 0, need: MIN_EMPTY_BAND };
+  }
+  let up = 0;
+  let down = 0;
+  let halfWidth = 0;
+  for (const p of pkgs) {
+    const e = objectExtent(p, scale);
+    up = Math.max(up, -e.top);
+    down = Math.max(down, e.bottom);
+    halfWidth = Math.max(halfWidth, -e.left, e.right);
+  }
+  // A column is wide enough for the widest extent (largest ring) plus jitter, so neighbours never touch.
+  const pitch = Math.max(slotHalfExtent(scale) * 2, 2 * halfWidth + 2 * JITTER_MAX + 2);
+  const colsMax = Math.max(1, Math.floor(width / (scale === 1 && full ? FULL_LABEL_PITCH : pitch)));
+  const cols = Math.min(colsMax, n);
+  const rows = Math.ceil(n / cols);
+  const colPitch = Math.min(Math.max(pitch, FULL_LABEL_PITCH), width / cols);
+  const labelChars = Math.max(0, Math.floor((colPitch - LABEL_GAP) / LABEL_CHAR_WIDTH));
+  const labelLines: 1 | 3 = scale === 1 && full ? 3 : 1;
+  const compact = scale < 1;
+  const lineCount = labelLines === 3 ? (pkgs.some((p) => p.contaminated) ? 3 : 2) : 1;
+  const block = compact ? 0 : LABEL_GAP_Y + lineCount * LABEL_LINE_STEP;
+  const rowMin = up + down + block + ROW_GAP;
+  const tail = compact ? LABEL_GAP_Y + 3 * LABEL_LINE_STEP : 0;
+  const need = Math.max(MIN_BAND, BAND_PAD_TOP + rows * rowMin + tail + BAND_PAD_BOTTOM);
+  return { scale, cols, rows, colPitch, labelChars, labelLines, up, down, rowMin, tail, need };
+}
+
+/**
+ * Place the objects of one band inside its region. Rows are spread over the band height: the row
+ * pitch is the smallest pitch that fits extent + label block + gap, plus an equal share of the
+ * spare height.
  */
 function placeBand(
   objects: ScoredPackage[],
   region: { x: number; y: number; width: number; height: number },
   bandId: BandModel['id'],
+  plan: BandPlan,
 ): SceneObject[] {
   const n = objects.length;
   if (n === 0) return [];
-
-  const scale: 1 | 0.57 = n > SHRINK_THRESHOLD ? 0.57 : 1;
-  const halfExtent = slotHalfExtent(scale);
-  const pitch = halfExtent * 2;
-
-  // Columns that fit the region width at this pitch, at least 1; grow rows to fit the rest.
-  const maxCols = Math.max(1, Math.floor(region.width / pitch));
-  const rowsFit = Math.max(1, Math.floor(region.height / pitch));
-  const aspectCols = Math.ceil(Math.sqrt((n * region.width) / Math.max(region.height, 1)));
-  // Use at least as many columns as needed for the rows to fit the region height.
-  let cols = Math.max(1, Math.min(maxCols, Math.max(aspectCols, Math.ceil(n / rowsFit))));
-  // Prefer wide columns that show every label in full, when the resulting rows still fit the region.
-  if (scale === 1) {
-    const colsFull = Math.floor(region.width / FULL_LABEL_PITCH);
-    if (colsFull >= 1 && Math.ceil(n / colsFull) * pitch <= region.height) {
-      cols = Math.min(colsFull, n);
-    }
-  }
-  const rows = Math.ceil(n / cols);
-
-  // If the region is too small for the natural pitch at `rows` rows, shrink the pitch to fit —
-  // guarantees every slot is inside the region without overlap, however many objects landed here.
-  // Columns spread over the region up to the full-label pitch, so labels get all the room there is.
-  const colPitch = Math.min(Math.max(pitch, FULL_LABEL_PITCH), region.width / cols);
-  const rowPitch = Math.min(pitch, region.height / Math.max(rows, 1));
-  const cellHalfExtent = Math.min(halfExtent, colPitch / 2, rowPitch / 2);
-  const safeJitter = Math.min(JITTER_MAX, Math.max(0, cellHalfExtent - MIN_HIT_AREA / 2 - EDGE_MARGIN));
-
-  const labelChars = Math.max(0, Math.floor((colPitch - LABEL_GAP) / LABEL_CHAR_WIDTH));
-  const labelLines: 1 | 3 = rowPitch >= LABEL_LINES_MIN_PITCH ? 3 : 1;
+  const { scale, cols, rows, colPitch, labelChars, labelLines, up, down, rowMin, tail } = plan;
+  const usable = region.height - BAND_PAD_TOP - BAND_PAD_BOTTOM - tail;
+  const rowPitch = Math.max(rowMin, usable / rows);
+  const slack = rowPitch - rowMin;
+  const labelTop = down + LABEL_GAP_Y;
+  const safeJitter = Math.min(JITTER_MAX, Math.max(0, colPitch / 2 - MIN_HIT_AREA / 2 - EDGE_MARGIN));
 
   const result: SceneObject[] = [];
   for (let i = 0; i < n; i++) {
@@ -170,84 +271,28 @@ function placeBand(
     const col = i % cols;
     const row = Math.floor(i / cols);
     const cx = region.x + (col + 0.5) * colPitch;
-    const cy = region.y + (row + 0.5) * rowPitch;
+    const cy = region.y + BAND_PAD_TOP + row * rowPitch + slack / 2 + up;
     const rawJitter = jitterOf(pkg.entry.name);
     const jitter = Math.sign(rawJitter) * Math.min(Math.abs(rawJitter), safeJitter);
-    result.push({ pkg, bandId, x: cx + jitter, y: cy, scale, labelChars, labelLines });
+    result.push({ pkg, bandId, x: cx + jitter, y: cy, scale, labelChars, labelLines, labelTop });
   }
   return result;
 }
 
-/** Fixed band regions for the wide (1600x900) viewBox, inside the left label gutter. */
-function wideRegions(bandCounts: Record<BandModel['id'], number>): Record<BandModel['id'], { x: number; y: number; width: number; height: number }> {
-  const width = 1600;
-  const totalHeight = 900 - LABEL_RESERVE;
-  const gutter = WIDE_GUTTER;
-  const usableWidth = width - gutter;
-  // Default heights: formation, adrift and no-signal even; graveyard (wreck) gets the most
-  // space, sitting just above the planet arc (design-system.md, Requirement 8.3).
-  const defaults: Record<BandModel['id'], number> = { formation: 160, adrift: 160, graveyard: 440, nosignal: 140 };
+type Region = { x: number; y: number; width: number; height: number };
 
-  // Height each band needs for its objects at their size, so a crowded band is given room.
-  const need = {} as Record<BandModel['id'], number>;
-  for (const band of BAND_ORDER) {
-    const n = bandCounts[band.id];
-    const pitch = slotHalfExtent(n > SHRINK_THRESHOLD ? 0.57 : 1) * 2;
-    const cols = Math.max(1, Math.floor(usableWidth / pitch));
-    const rows = n === 0 ? 0 : Math.ceil(n / cols);
-    need[band.id] = rows * pitch;
+function planAll(
+  byBand: Map<BandModel['id'], ScoredPackage[]>,
+  width: number,
+  forceFull: boolean,
+): Record<BandModel['id'], BandPlan> {
+  const plans = {} as Record<BandModel['id'], BandPlan>;
+  for (const b of BAND_ORDER) {
+    const pkgs = byBand.get(b.id)!;
+    const fullPlan = planBand(pkgs, width, true);
+    plans[b.id] = forceFull || fullPlan.rows <= 2 ? fullPlan : planBand(pkgs, width, false);
   }
-  const heights = {} as Record<BandModel['id'], number>;
-  let sum = 0;
-  for (const band of BAND_ORDER) {
-    heights[band.id] = Math.max(MIN_WIDE_BAND, need[band.id]);
-    sum += heights[band.id];
-  }
-  if (sum <= totalHeight) {
-    // Hand the spare height out in proportion to the default heights.
-    const spare = totalHeight - sum;
-    const defaultSum = BAND_ORDER.reduce((s, b) => s + defaults[b.id], 0);
-    for (const band of BAND_ORDER) heights[band.id] += (spare * defaults[band.id]) / defaultSum;
-  } else {
-    for (const band of BAND_ORDER) heights[band.id] = (heights[band.id] * totalHeight) / sum;
-  }
-
-  const regions = {} as Record<BandModel['id'], { x: number; y: number; width: number; height: number }>;
-  let y = 0;
-  for (const band of BAND_ORDER) {
-    regions[band.id] = { x: gutter, y, width: usableWidth, height: heights[band.id] };
-    y += heights[band.id];
-  }
-  return regions;
-}
-
-/** Smallest height of a wide band, so empty bands keep their label readable. */
-const MIN_WIDE_BAND = 100;
-
-/** Narrow (390 px wide) stacked labelled grids; height per band grows with its object count. */
-function narrowLayout(bandCounts: Record<BandModel['id'], number>): {
-  height: number;
-  regions: Record<BandModel['id'], { x: number; y: number; width: number; height: number }>;
-} {
-  const width = 390;
-  const gutter = NARROW_GUTTER;
-  const usableWidth = width - gutter;
-  const minBandHeight = 120;
-
-  const regions = {} as Record<BandModel['id'], { x: number; y: number; width: number; height: number }>;
-  let y = 0;
-  for (const band of BAND_ORDER) {
-    const n = bandCounts[band.id];
-    const scale: 1 | 0.57 = n > SHRINK_THRESHOLD ? 0.57 : 1;
-    const pitch = slotHalfExtent(scale) * 2;
-    // Bands that show labels get columns wide enough for full labels; the height grows with the rows.
-    const cols = Math.max(1, Math.floor(usableWidth / (scale === 1 ? FULL_LABEL_PITCH : pitch)));
-    const rows = n === 0 ? 1 : Math.ceil(n / cols);
-    const height = Math.max(minBandHeight, rows * pitch + EDGE_MARGIN * 2);
-    regions[band.id] = { x: gutter, y, width: usableWidth, height };
-    y += height;
-  }
-  return { height: y + LABEL_RESERVE, regions };
+  return plans;
 }
 
 /**
@@ -266,31 +311,36 @@ export function layout(result: AuditResult, variant: LayoutVariant = 'wide'): La
   }
   for (const [id, pkgs] of byBand) byBand.set(id, objectOrder(pkgs));
 
-  const counts: Record<BandModel['id'], number> = {
-    formation: byBand.get('formation')!.length,
-    adrift: byBand.get('adrift')!.length,
-    graveyard: byBand.get('graveyard')!.length,
-    nosignal: byBand.get('nosignal')!.length,
-  };
+  const wide = variant === 'wide';
+  const width = wide ? 1600 : 390;
+  const usableWidth = width - (wide ? WIDE_GUTTER : NARROW_GUTTER);
+  const gutter = wide ? WIDE_GUTTER : NARROW_GUTTER;
 
-  let width: number;
-  let height: number;
-  let regions: Record<BandModel['id'], { x: number; y: number; width: number; height: number }>;
-  if (variant === 'wide') {
-    width = 1600;
-    height = 900;
-    regions = wideRegions(counts);
-  } else {
-    const narrow = narrowLayout(counts);
-    width = 390;
-    height = narrow.height;
-    regions = narrow.regions;
+  let plans = planAll(byBand, usableWidth, !wide);
+  let total = SCENE_PAD_TOP + BAND_ORDER.reduce((sum, b) => sum + plans[b.id].need, 0) + SCENE_PAD_BOTTOM;
+  if (wide && total > FULL_MODE_MAX_HEIGHT) {
+    plans = planAll(byBand, usableWidth, false);
+    total = SCENE_PAD_TOP + BAND_ORDER.reduce((sum, b) => sum + plans[b.id].need, 0) + SCENE_PAD_BOTTOM;
   }
 
+  const heights = {} as Record<BandModel['id'], number>;
+  for (const b of BAND_ORDER) heights[b.id] = plans[b.id].need;
+  let height = total;
+  if (wide && total < WIDE_BASE_HEIGHT) {
+    // Hand the spare height to the bands that hold objects, most of it to the graveyard orbit.
+    const weight = (id: BandModel['id']) => SPARE_WEIGHT[id] * (byBand.get(id)!.length > 0 ? 1 : 0.15);
+    const weightSum = BAND_ORDER.reduce((sum, b) => sum + weight(b.id), 0);
+    const spare = WIDE_BASE_HEIGHT - total;
+    for (const b of BAND_ORDER) heights[b.id] += (spare * weight(b.id)) / weightSum;
+    height = WIDE_BASE_HEIGHT;
+  }
+
+  let y = SCENE_PAD_TOP;
   const bands: BandModel[] = BAND_ORDER.map((b) => {
     const pkgs = byBand.get(b.id)!;
-    const region = regions[b.id];
-    const objects = placeBand(pkgs, region, b.id);
+    const region: Region = { x: gutter, y, width: usableWidth, height: heights[b.id] };
+    y += heights[b.id];
+    const objects = placeBand(pkgs, region, b.id, plans[b.id]);
     return { id: b.id, label: b.label, count: pkgs.length, objects, region };
   });
 

@@ -15,7 +15,7 @@
 import type { ScoredPackage } from '@necropolis/core';
 import { svgEl } from '../dom';
 import { MAX_DISPLAY_NAME, advisoryCountPhrase, describe, displayName, hasExplicitSignal, releasePhrase } from '../wording';
-import { LABEL_CHAR_WIDTH, checksum } from './layout';
+import { BADGE_OFFSET, BADGE_RADIUS, LABEL_CHAR_WIDTH, LABEL_LINE_STEP, RING_BASE_RADIUS, RING_STEP, checksum } from './layout';
 import type { SceneObject } from './layout';
 
 /** Colour tokens of design-system.md; shapes may only use these (or `none`). */
@@ -42,7 +42,7 @@ const MIN_HIT = 44;
 const OBJECT_SIZE = 56;
 
 /** Vertical distance between two label lines of one object. */
-const LINE_STEP = LABEL_SIZE + 2;
+const LINE_STEP = LABEL_LINE_STEP;
 
 export interface LabelLine {
   kind: 'name' | 'release' | 'advisory';
@@ -62,7 +62,8 @@ export function labelPlan(pkg: ScoredPackage, obj: SceneObject): LabelLine[] {
   const compact = obj.scale < 1;
   const maxChars = compact ? MAX_DISPLAY_NAME : Math.min(MAX_DISPLAY_NAME, obj.labelChars);
   const lines: LabelLine[] = [];
-  let y = compact ? 24 : 21;
+  // The block starts below the band's largest extent (rings included); the baseline sits one cap height lower.
+  let y = obj.labelTop + LABEL_SIZE;
   if (maxChars >= 2) {
     lines.push({ kind: 'name', text: displayName(pkg.entry.name, maxChars), y });
     y += LINE_STEP;
@@ -221,7 +222,7 @@ export function buildContamination(pkg: ScoredPackage, obj: SceneObject): SVGGEl
   const cy = -10 * s;
   const g = svgEl('g', { class: 'contamination', 'aria-hidden': 'true' });
   for (let i = 0; i < pkg.ringCount; i++) {
-    const r = (30 + i * 5) * s;
+    const r = (RING_BASE_RADIUS + i * RING_STEP) * s;
     g.appendChild(
       svgEl('circle', {
         cx: '0',
@@ -233,10 +234,10 @@ export function buildContamination(pkg: ScoredPackage, obj: SceneObject): SVGGEl
     );
   }
   const n = pkg.advisoryCount;
-  const bx = 28 * s;
+  const bx = BADGE_OFFSET * s;
   const by = cy - 28 * s;
   const badge = svgEl('g', { class: 'contamination-badge', transform: `translate(${bx.toFixed(2)} ${by.toFixed(2)})` });
-  badge.appendChild(svgEl('circle', { r: '10', style: paint('panel', 'hazard', 1.5), class: 'badge-disc' }));
+  badge.appendChild(svgEl('circle', { r: String(BADGE_RADIUS), style: paint('panel', 'hazard', 1.5), class: 'badge-disc' }));
   badge.appendChild(
     svgEl('text', { y: '4.5', 'text-anchor': 'middle', 'font-size': String(LABEL_SIZE), class: 'badge-count', style: 'fill:var(--hazard)' }, String(n)),
   );

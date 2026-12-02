@@ -29,7 +29,7 @@ const PRESUMED = make('gamma', { state: 'wreck', wreckReason: 'presumed', lastPu
 const UNKNOWN = make('zeta', { state: 'unknown' });
 
 function ship(pkg: ScoredPackage, scale: 1 | 0.57 = 1): SVGGElement {
-  const obj: SceneObject = { pkg, bandId: 'formation', x: 10, y: 20, scale, labelChars: 17, labelLines: 3 };
+  const obj: SceneObject = { pkg, bandId: 'formation', x: 10, y: 20, scale, labelChars: 17, labelLines: 3, labelTop: 34 };
   return buildShip(pkg, obj);
 }
 

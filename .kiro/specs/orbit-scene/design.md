@@ -289,6 +289,15 @@ END
 
 Loop invariant: after placing object `i`, all objects `0..i` are inside the viewBox and pairwise non-overlapping (slot pitch ≥ slot size guarantees it; the ±3 px jitter is smaller than the safety margin). **Label fit.** Object slots are about 70 units apart but a 16-character label is about 125 units wide, so the grid alone does not keep labels apart. Mechanism: label width is estimated deterministically as `LABEL_CHAR_WIDTH` = 8 units per character (13-unit IBM Plex Mono advances 7.8). A band with 60 objects or fewer first tries `floor(region.width / FULL_LABEL_PITCH)` columns, where `FULL_LABEL_PITCH` = 17 chars × 8 + `LABEL_GAP` 8 = 144 (17 is the longest line, "silent since 2021"), and keeps them when the rows still fit the band; otherwise it keeps the dense grid. Each `SceneObject` then carries `labelChars = floor((colPitch − LABEL_GAP) / 8)` and `labelLines` (3 when the row pitch is at least 60, else 1). `shapes.labelPlan` truncates the name to `min(16, labelChars)` characters, and draws the release and advisory lines only when they fit whole and `labelLines` is 3; lines close up. The full name stays in the tooltip, `aria-label` and the table. Labels of compact (32 px) objects show only on focus or hover and are exempt. The wide viewBox keeps 30 units free below the last band for the labels of its last row; the narrow variant adds the same reserve to its height and has full-label columns, so its height grows with the rows. `shapes.visibleLabelBoxes` exposes the label rectangles used by the property test. At 390 px width the bands stack as three labelled grids (CSS re-layout, same coordinates are re-derived in a narrow viewBox variant).
 
+**Extent, label block, row pitch and band sizing (correction, task 10.6).** The earlier text placed labels at a fixed offset and sized bands from default heights, so labels sat on hulls and rings, first rows were clipped and rows were cramped. The geometry is now:
+
+- *Extent.* `objectExtent(pkg, scale)` is the full drawn box relative to the object centre: art (engine glow, hull, debris, buoy plate), hit area, the largest contamination ring (`RING_BASE_RADIUS` 30 plus `RING_STEP` 5 per extra ring, times scale, plus half a stroke) and the advisory badge.
+- *Label block.* Name, release and advisory lines start at `labelTop` = the band's largest extent bottom + `LABEL_GAP_Y` (6) and are 15 units per line. Shapes read `SceneObject.labelTop`; no label offset is hard-coded.
+- *Row pitch.* At least `up + down + LABEL_GAP_Y + lines × 15 + ROW_GAP` (8), where `up` and `down` are the band's largest extents. Compact (32 px) bands leave the label block out of the pitch (their labels show on focus) and reserve it as a tail under the last row. Column pitch is at least the widest extent plus jitter, so neighbouring rings never touch.
+- *Band sizing.* A band is `BAND_PAD_TOP` (16) + rows × row pitch + `BAND_PAD_BOTTOM` (8), at least 110 (60 when empty). The scene starts `SCENE_PAD_TOP` (8) below the viewBox top. Rows are spread over the band height by sharing the spare height equally.
+- *Wide viewBox height.* 900 (Requirement 7.1) when the content fits; spare height goes to the bands by weight (Wreck 4, others 1, empty bands 0.15 of that), so the graveyard orbit is the main band. When the content needs more than 900 (many objects), the viewBox grows in height only (width stays 1600) instead of shrinking pitches. Above 1500 the wide scene packs bands of more than two rows densely with name-only labels (`labelLines` 1). Narrow height is the sum of the band heights.
+- *Page fit.* `svg.scene` is `max-width: 100%`, border-box; `html` clips horizontal overflow and the containers have `min-width: 0`. The input block (sample link, paste label above a 4-row text area) is one `.input-panel` between the summary and the scene.
+
 ### Object shapes (scene/shapes.ts)
 
 ```ts
@@ -357,6 +366,15 @@ Implements the core `Cache` interface for live mode: in-memory first, `sessionSt
 - Objects are buttons in tab order, band by band; arrow keys move focus within and between bands; 3 px `--running` focus ring.
 - After a scan, a text summary is announced via `aria-live`: "15 packages: 9 in formation, 3 adrift, 3 wrecks, 2 contaminated".
 - Text contrast ≥ 4.5:1 (palette in design-system.md is chosen for this; a contrast unit test asserts the token pairs used for text).
+
+### Explainer (explainer.ts, Requirement 20)
+
+- `buildExplainer(doc)` returns `{ element, headerLink, open }`. `element` is `<details id="how-it-works" class="explainer">` with a `<summary>` "How it works", mounted in `app.ts` below the input panel (always present, closed by default). `headerLink` is `<a href="#how-it-works">How it works</a>`, inserted into the header controls before the Motion slot; it is one short inline link, so the wrapping header still fits at 1280 px and 390 px.
+- `open()` sets `details.open = true`, focuses the `<summary>` and scrolls it into view when `scrollIntoView` exists. The header link click and the initial/`hashchange` fragment `#how-it-works` both call it.
+- All copy lives in `explainer.ts` as plain data (`EXPLAINER_COPY`) built through `el`, `text` and `safeLink`, so a vocabulary scan can read it from one place. The month figures are interpolated from `config.ADRIFT_MONTHS` and `config.WRECK_MONTHS`; no numeric literal for them appears in the file. The one sentence that mentions the word "dead" (as the rule that it needs an explicit signal) is exported as `EXPLAINER_DEAD_SENTENCE` so the vocabulary check (task 10.4) can allow exactly that sentence.
+- Source links use `safeLink` with the three registry home pages; no other `<a>` is created.
+- Styling in `styles/explainer.css` with tokens only (`--panel`, `--line`, `--text`, `--muted`, `--running` focus ring); IBM Plex Mono is not needed, headings use Cinzel through the existing heading rule.
+- Tests (`explainer.test.ts`): section present before any scan; links equal `safeRegistryUrl` output with `rel="noopener noreferrer"`; thresholds in text equal `config`; no "deps-gate"/"hook"; "dead" occurs only in `EXPLAINER_DEAD_SENTENCE` and never next to "wreck ="; header link opens the section and focuses the summary; the file is scanned by the existing static no-inner-html test automatically.
 
 ### Sound toggle (sound.ts, Requirement 19)
 

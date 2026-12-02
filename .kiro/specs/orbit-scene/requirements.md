@@ -389,3 +389,22 @@ Out of scope: share links, JSON export, any backend or account, and any AI model
 17. THE `.gitignore` file SHALL exclude `packages/web/public/audio/` and git SHALL track no file under that path.
 18. THE `packages/web/assets/ASSETS.md` file or the repository `README.md` SHALL state the Theme_Track path `packages/web/public/audio/theme.mp3`, that the file is not committed, that the Pages demo ships without it, and that the owner provides a file whose licence permits distribution before it is deployed.
 19. THE Pages_Workflow SHALL run without the Theme_Track present and SHALL deploy a build whose Audio_Flag is false.
+
+---
+
+### Requirement 20: "How it works" Explainer
+
+**User Story:** As a first-time visitor, I want a short plain-English explanation of what the page reads, what each object means and where the evidence comes from, so that I can trust and interpret the scene without outside help.
+
+#### Acceptance Criteria
+
+1. THE Web_App SHALL show an Explainer section titled "How it works" that is reachable at all times, in every mode and before any scan, as a collapsible `<details>` section below the input area.
+2. THE Web_App SHALL show in the header a link "How it works" that opens the Explainer, moves keyboard focus to its summary control and scrolls it into view; WHEN the page is opened with the URL fragment `#how-it-works`, THE Web_App SHALL open the Explainer.
+3. THE Explainer SHALL be real text in the DOM outside the SVG, operable with the keyboard alone, and styled only with the tokens of `design-system.md`.
+4. THE Explainer SHALL state what the user provides: a `requirements.txt` file, a `package.json` file or the ghost fleet sample; direct dependencies only; and that the manifest is not uploaded anywhere, the only requests being lookups to the public registries.
+5. THE Explainer SHALL state what each object means: a ship in formation is a package released within the adrift threshold; a drifting hull is a package silent for at least the adrift threshold without an explicit signal; a wreck is a package with an Explicit_Signal (for example deprecated, yanked or Inactive) or presumed lost after at least the wreck threshold of silence; Contamination_Rings are known vulnerabilities for the pinned version, with more rings for more advisories; a probe with "?" is no signal.
+6. THE Explainer SHALL take both month thresholds from the Core `config` (`ADRIFT_MONTHS`, `WRECK_MONTHS`) and SHALL contain no second copy of them as a literal in the Web_App source (Requirement 15.8).
+7. THE Explainer SHALL name the evidence sources PyPI, npm and OSV.dev, each as a Registry_Link built through `safeLink` to `https://pypi.org`, `https://www.npmjs.com` and `https://osv.dev` (Requirement 17).
+8. THE Explainer SHALL state that the page gives evidence and not a verdict: every state comes with facts, their sources and the time they were observed, and the word "dead" is used only with an Explicit_Signal; THE Explainer SHALL NOT equate a wreck with "dead".
+9. THE Explainer SHALL NOT mention the Kiro hook, `deps-gate` or the MCP gate.
+10. THE Explainer SHALL be built only with `el`, `text` and `safeLink` (Requirement 18), SHALL make no network request, and SHALL leave the header fitting at 1280 px and at 390 px (Requirement 10.5).

@@ -2,10 +2,14 @@
 /* Static look of the orbit scene. Tokens only. No animation here (motion arrives with task 10). */
 
 #scene { margin: 0 0 1rem; }
+#scene svg.scene { max-width: 100%; }
 
 svg.scene {
   display: block;
   width: 100%;
+  max-width: 100%;
+  box-sizing: border-box;
+  overflow: hidden;
   height: auto;
   border: 1px solid var(--line);
   border-radius: 8px;

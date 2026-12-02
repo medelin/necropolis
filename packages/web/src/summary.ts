@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 import type { AuditResult } from '@necropolis/core';
+import { announce } from './a11y';
 import type { BandModel } from './scene/layout';
 
 type Summary = AuditResult['summary'];
@@ -52,7 +53,7 @@ export function createSummaryRegion(doc: Document = document): { element: HTMLEl
   return {
     element,
     update(result) {
-      element.textContent = summaryText(result.summary);
+      announce(element, summaryText(result.summary));
     },
   };
 }

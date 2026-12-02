@@ -19,6 +19,10 @@
     "6.7 Write property test for ring counts": {
       "status": "passed",
       "lastRunTimestamp": 1796218828127
+    },
+    "10.3 Write property test for keyboard completeness": {
+      "status": "passed",
+      "lastRunTimestamp": 1796221583052
     }
   },
   "executionHistory": {
@@ -207,6 +211,62 @@
         "executionId": "0ee1f428-c4c6-44e2-9417-7edaad7ac0f2",
         "chatSessionId": "sess_41abe238-d592-481e-bf5f-3f4a2f8b4cc3",
         "timestamp": 1796220090874
+      }
+    ],
+    "10.6 Bugfix: visual defects seen in a real browser (1640 px, deployed 30-package sample at `#sample`)": [
+      {
+        "executionId": "1ae0e6ee-2fb9-4ebc-a3e3-0fab4bfcbda0",
+        "chatSessionId": "sess_e2240d28-ebcc-42a4-8284-6c9c0169d3d6",
+        "timestamp": 1796220227601
+      }
+    ],
+    "10.7 Add the \"How it works\" explainer (spec first)": [
+      {
+        "executionId": "1ae0e6ee-2fb9-4ebc-a3e3-0fab4bfcbda0",
+        "chatSessionId": "sess_e2240d28-ebcc-42a4-8284-6c9c0169d3d6",
+        "timestamp": 1796220844929
+      }
+    ],
+    "10.1 Implement keyboard navigation and focus styling in `src/a11y.ts`": [
+      {
+        "executionId": "1ae0e6ee-2fb9-4ebc-a3e3-0fab4bfcbda0",
+        "chatSessionId": "sess_e2240d28-ebcc-42a4-8284-6c9c0169d3d6",
+        "timestamp": 1796221050952
+      }
+    ],
+    "10.2 Implement motion control and the CSS animations": [
+      {
+        "executionId": "1ae0e6ee-2fb9-4ebc-a3e3-0fab4bfcbda0",
+        "chatSessionId": "sess_e2240d28-ebcc-42a4-8284-6c9c0169d3d6",
+        "timestamp": 1796221262242
+      }
+    ],
+    "10.4 Write tests for contrast, flashing and vocabulary": [
+      {
+        "executionId": "1ae0e6ee-2fb9-4ebc-a3e3-0fab4bfcbda0",
+        "chatSessionId": "sess_e2240d28-ebcc-42a4-8284-6c9c0169d3d6",
+        "timestamp": 1796221525551
+      }
+    ],
+    "10.3 Write property test for keyboard completeness": [
+      {
+        "executionId": "1ae0e6ee-2fb9-4ebc-a3e3-0fab4bfcbda0",
+        "chatSessionId": "sess_e2240d28-ebcc-42a4-8284-6c9c0169d3d6",
+        "timestamp": 1796221525587
+      }
+    ],
+    "10.5 Write unit tests for motion and arrow navigation": [
+      {
+        "executionId": "1ae0e6ee-2fb9-4ebc-a3e3-0fab4bfcbda0",
+        "chatSessionId": "sess_e2240d28-ebcc-42a4-8284-6c9c0169d3d6",
+        "timestamp": 1796221525881
+      }
+    ],
+    "11. Checkpoint - Ensure all tests pass": [
+      {
+        "executionId": "1ae0e6ee-2fb9-4ebc-a3e3-0fab4bfcbda0",
+        "chatSessionId": "sess_e2240d28-ebcc-42a4-8284-6c9c0169d3d6",
+        "timestamp": 1796221729589
       }
     ]
   }

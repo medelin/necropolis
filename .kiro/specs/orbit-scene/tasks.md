@@ -271,32 +271,52 @@ Conventions for every task:
     - _Requirements: 11.2–11.9_
 
 - [ ] 10. Accessibility and motion
-  - [ ] 10.1 Implement keyboard navigation and focus styling in `src/a11y.ts`
+  - [x] 10.1 Implement keyboard navigation and focus styling in `src/a11y.ts`
     - Arrow keys move focus to the adjacent object in a band and across bands at the edge; `aria-label` on each object comes from `describe()`; 3 px `--running` focus ring on every interactive element in `styles/a11y.css`; every control has a visible label or an accessible name; the scan announcement reaches the live region
     - _Requirements: 13.3, 13.4, 13.5, 13.6, 13.9_
 
-  - [ ] 10.2 Implement motion control and the CSS animations
+  - [x] 10.2 Implement motion control and the CSS animations
     - `src/motion.ts`: Motion toggle with `aria-pressed`, stored in `localStorage`; `prefers-reduced-motion: reduce` forces motion off whatever the toggle says; when off, every animation stops and objects show their final state
     - `styles/motion.css`: CSS-only animations with the design-system durations (fleet lights 2.4 s, engines 3 s, drifting hull plus or minus 6 degrees 40 s, debris 30 s, contamination rings 3.6 s), gated by the `--motion` custom property
     - _Requirements: 14.1, 14.2, 14.3, 14.4, 14.5_
 
-  - [ ]* 10.3 Write property test for keyboard completeness
+  - [x]* 10.3 Write property test for keyboard completeness
     - **Property 6: Keyboard completeness**
     - For arbitrary results, every scene object is reachable by Tab in band order, opens the Ship's log with Enter and Space, and Escape returns focus to it; arrow keys never leave focus on a non-object
     - File: `packages/web/src/keyboard.property.test.ts`
     - **Validates: Requirements 11.1, 11.7, 13.1, 13.2, 13.4, 13.6**
 
-  - [ ]* 10.4 Write tests for contrast, flashing and vocabulary
+  - [x]* 10.4 Write tests for contrast, flashing and vocabulary
     - Compute the contrast ratio of every text and background token pair used by the CSS and assert at least 4.5; assert no animation duration is under 1 s (nothing flashes more than 3 times per second); scan rendered copy for film, game and trademark terms and for "dead" outside explicit signals
     - File: `packages/web/src/a11y-static.test.ts`
     - _Requirements: 13.7, 13.8, 14.1, 15.5, 15.7_
 
-  - [ ]* 10.5 Write unit tests for motion and arrow navigation
+  - [x]* 10.5 Write unit tests for motion and arrow navigation
     - Toggle off stops animations and persists; reduced-motion overrides an "on" toggle; arrow keys move within and between bands
     - File: `packages/web/src/motion.test.ts`
     - _Requirements: 13.4, 14.2–14.5_
+  - [x] 10.6 Bugfix: visual defects seen in a real browser (1640 px, deployed 30-package sample at `#sample`)
+    - Reproduced on https://medelin.github.io/necropolis/#sample at 1640 px; fixes apply to both variants (`wide` and `narrow`) in `layout.ts`, `scene.ts`, `shapes.ts` and `styles/`
+    - (1) Label overlap: the label block (name, release phrase, advisory phrase) starts below the object's full extent including its largest ring, with a small gap (e.g. "certifi", "cryptography", "jinja2" must not be struck through by rings or sit on the hull)
+    - (2) First-row clipping: every object's full extent (hull, rings, advisory badge, buoy plate) plus its label block lies inside its band and inside the viewBox; extend Property 1 to this full extent
+    - (3) Row pitch inside a band is at least object extent + label block height + gap, so second-row objects never overlap the first row's advisory line (In formation and Wreck bands)
+    - (4) Band heights follow their content: distribute rows over the band height or size bands by row count with a minimum height; the Graveyard orbit (Wreck) reads as the main band just above the planet arc; no near-empty Adrift band, no cramped 12-wreck band
+    - (5) The scene fits the content width: no horizontal scroll and no cut-off right border at 1640, 1280 and 390 px
+    - (6) Input area: the "Or paste a manifest" label sits above the text area, the text area is about 4 rows high, and the sample link, file input, paste area and scan button read as one visual group
+    - (7) Owner feedback (2 Dec, 15:00): the top of the object graphics is cut off near the "In formation" label and the graphics should sit lower. Reproduce for viewports 1366x768, 1440x900, 1920x1080 and 390 px wide; check viewBox, padding, overflow, and header/summary overlap; add top padding so the first row sits clearly below the band's top edge and clear of header, summary and input block
+    - Tests (geometry assertions on the produced SVG, both variants, next to the code, e.g. `scene/layout.property.test.ts`, `scene/extent.test.ts`, `scene/scene.geometry.test.ts`): label block top >= object extent bottom (with ring) + gap; extent boxes of all objects inside their band and the viewBox; row pitch bound; band heights follow row counts and Wreck is the tallest band for the sample; scene width equals the content width and no element exceeds the viewport width at 1280 and 390 px; the 4-row text area with its label above; for the viewport sizes of item 7, bounding boxes of all scene objects stay inside the scene viewport and do not intersect the header or the input/summary block. Every existing property (no overlap, determinism, scene/table equivalence) stays valid
+    - If a fix cannot be done as specified, stop and report exactly what and why
+    - _Requirements: 7.8, 7.9, 9.3, 9.4, 9.5, 10.1, 10.2, 10.5_
 
-- [ ] 11. Checkpoint - Ensure all tests pass
+  - [x] 10.7 Add the "How it works" explainer (spec first)
+    - First update the spec: `requirements.md` gets a new requirement (next free number) with EARS acceptance criteria; `design.md` gets a design note; this task is the matching task. Spec and code must match
+    - Content (plain English, compact, real text in the DOM, not inside the SVG): what you provide (your `requirements.txt` or `package.json`, or the ghost fleet sample; direct dependencies only; nothing is uploaded anywhere except the lookups to the public registries); what each object means (ship in formation = released within 24 months; drifting hull = silent for 24+ months; wreck = an explicit registry signal such as deprecated, yanked or Inactive, or presumed lost after 48+ months of silence; contamination rings = known vulnerabilities for the pinned version, more rings for more advisories; probe with "?" = no signal); where the evidence comes from, with links through `safeLink` (PyPI https://pypi.org, npm https://www.npmjs.com, OSV.dev https://osv.dev); "evidence, not a verdict": every state comes with facts, sources and the time observed, and "dead" is used only with an explicit registry signal, as in product.md (never "wreck = dead")
+    - Do NOT mention the Kiro hook or `deps-gate` in the explainer (owner's decision). Month thresholds come from core `config`, not literals
+    - Always reachable: a `<details>` section or a section below the input area, with a header link to it; keyboard reachable; styled with the design-system tokens; built with `el`/`text`/`safeLink` only
+    - Tests: section present in the DOM, links pass `safeRegistryUrl` and carry `rel="noopener noreferrer"`, thresholds equal `config` values, no "deps-gate"/"hook" text, the vocabulary test (10.4) still passes
+    - _Requirements: 20.1–20.10, 15.1, 15.2, 15.3, 15.8, 17.1, 17.3_
+
+- [x] 11. Checkpoint - Ensure all tests pass
   - Run `npm test` and `npm run build`. Ensure all tests pass, ask the user if questions arise.
 
 - [ ] 12. Markdown report export
@@ -391,18 +411,20 @@ Conventions for every task:
     { "id": 18, "tasks": ["9.1"] },
     { "id": 19, "tasks": ["9.2"] },
     { "id": 20, "tasks": ["9.3", "9.4", "9.5"] },
-    { "id": 21, "tasks": ["10.1"] },
-    { "id": 22, "tasks": ["10.2"] },
-    { "id": 23, "tasks": ["10.3", "10.4", "10.5"] },
-    { "id": 24, "tasks": ["11"] },
-    { "id": 25, "tasks": ["12.1"] },
-    { "id": 26, "tasks": ["12.2"] },
-    { "id": 27, "tasks": ["12.3"] },
-    { "id": 28, "tasks": ["13.1", "13.2"] },
-    { "id": 29, "tasks": ["13.3"] },
-    { "id": 30, "tasks": ["14.1", "14.2", "14.4"] },
-    { "id": 31, "tasks": ["14.3"] },
-    { "id": 32, "tasks": ["15"] }
+    { "id": 21, "tasks": ["10.6"] },
+    { "id": 22, "tasks": ["10.7"] },
+    { "id": 23, "tasks": ["10.1"] },
+    { "id": 24, "tasks": ["10.2"] },
+    { "id": 25, "tasks": ["10.3", "10.4", "10.5"] },
+    { "id": 26, "tasks": ["11"] },
+    { "id": 27, "tasks": ["12.1"] },
+    { "id": 28, "tasks": ["12.2"] },
+    { "id": 29, "tasks": ["12.3"] },
+    { "id": 30, "tasks": ["13.1", "13.2"] },
+    { "id": 31, "tasks": ["13.3"] },
+    { "id": 32, "tasks": ["14.1", "14.2", "14.4"] },
+    { "id": 33, "tasks": ["14.3"] },
+    { "id": 34, "tasks": ["15"] }
   ]
 }
 ```

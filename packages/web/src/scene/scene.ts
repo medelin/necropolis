@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 import type { AuditResult, ScoredPackage } from '@necropolis/core';
+import { installSceneKeyboard } from '../a11y';
 import { svgEl } from '../dom';
 import { bandCounter } from '../summary';
 import { layout } from './layout';
@@ -145,5 +146,6 @@ export function buildScene(
     }
     svg.appendChild(group);
   }
+  installSceneKeyboard(svg);
   return svg;
 }

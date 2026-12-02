@@ -1,0 +1,35 @@
+/* SPDX-License-Identifier: AGPL-3.0-only */
+/* "How it works" explainer. Tokens only. */
+
+/* Touch target of at least 44 px, like the header buttons. */
+.explainer-link {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  white-space: nowrap;
+  font-size: 0.9375rem;
+}
+
+.explainer {
+  max-width: 48rem;
+  margin: 0 0 1rem;
+  padding: 0.5rem 1rem;
+  background: var(--panel);
+  color: var(--text);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  overflow-wrap: anywhere;
+}
+.explainer > summary { min-height: 44px; display: list-item; }
+.explainer > summary {
+  cursor: pointer;
+  font-family: var(--font-display);
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  padding: 0.25rem 0;
+}
+.explainer > summary:focus-visible { outline: 3px solid var(--running); outline-offset: 2px; }
+.explainer h2 { margin: 0.75rem 0 0.25rem; font-size: 1rem; }
+.explainer p, .explainer ul { margin: 0.25rem 0; }
+.explainer ul { padding-left: 1.25rem; }
+.explainer li { margin: 0.2rem 0; }
