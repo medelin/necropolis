@@ -34,6 +34,14 @@ describe('Property 8 (static): no HTML-string sinks in packages/web/src', () => 
     expect(files.length).toBeGreaterThan(0);
   });
 
+  it('covers sound.ts, which does not import motion.ts', () => {
+    const sound = files.find((f) => f.endsWith('/sound.ts'));
+    expect(sound).toBeDefined();
+    const source = readFileSync(sound!, 'utf8');
+    expect(source).not.toMatch(/from\s+['"][^'"]*motion['"]/);
+    expect(source).not.toMatch(/import\s*\(\s*['"][^'"]*motion['"]/);
+  });
+
   it.each(files.map((f) => [f.slice(SRC.length + 1), f] as const))('%s has no banned tokens', (_n, file) => {
     const source = readFileSync(file, 'utf8');
     for (const token of BANNED) expect(source).not.toContain(token);

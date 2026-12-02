@@ -43,6 +43,18 @@
 }
 
 .motion-slot { margin-left: auto; }
+
+/* Sound toggle (only present when the Audio_Flag is true). No animation or transition. */
+.sound-toggle {
+  background: var(--panel);
+  color: var(--text);
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  padding: 0.4rem 0.75rem;
+  font: inherit;
+  cursor: pointer;
+}
+.sound-toggle[aria-pressed='true'] { border-color: var(--running); }
 .motion-slot:empty { display: none; }
 
 #summary {

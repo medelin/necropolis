@@ -14,3 +14,7 @@ Fonts are shipped unmodified, exactly as published upstream, and are loaded only
 | `fonts/IBMPlexMono-Bold.woff2` | same source, path `IBM-Plex-Mono/fonts/complete/woff2/IBMPlexMono-Bold.woff2` | 2026-12-02 | none (downloaded) | SIL OFL 1.1, `LICENSES/OFL-IBM-Plex.txt` |
 
 Cinzel upstream publishes only TrueType files, so Cinzel is bundled as `.ttf`; converting it would make a modified version. Weights used: 400 and 700 (Cinzel for the logo, headings and epitaphs; IBM Plex Mono for names, versions, dates and the table).
+
+## Background audio (not part of this repository)
+
+The optional Sound toggle loads `packages/web/public/audio/theme.mp3`. That file is never committed: `packages/web/public/audio/` is git-ignored, and there is deliberately no entry for it in the table above. The GitHub Pages demo ships without audio. Before deploying, the owner supplies a file whose licence permits distribution.

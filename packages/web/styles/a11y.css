@@ -12,6 +12,7 @@ summary:focus-visible,
 .explainer-link:focus-visible,
 .explainer > summary:focus-visible,
 .skip-link:focus-visible,
+.sound-toggle:focus-visible,
 .name-button:focus-visible {
   outline: 3px solid var(--running);
   outline-offset: 2px;

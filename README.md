@@ -18,6 +18,10 @@ Work in progress. Built during Kiroween 2026 (from 25 November 2026).
 
 Coming soon.
 
+## Background audio
+
+The optional Sound toggle (off by default) loads `packages/web/public/audio/theme.mp3`. This file is never committed, because `packages/web/public/audio/` is git-ignored. The GitHub Pages demo ships without audio. Before deployment, the owner supplies a file whose licence permits distribution.
+
 ## Data sources
 
 - [PyPI JSON API](https://warehouse.pypa.io/api-reference/json.html)

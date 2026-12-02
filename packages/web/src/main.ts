@@ -6,6 +6,7 @@ import '../styles/scene.css';
 import '../styles/layout.css';
 import '../styles/shipslog.css';
 import '../styles/explainer.css';
+import '../styles/report.css';
 import '../styles/a11y.css';
 import '../styles/motion.css';
 import { mountApp } from './app';

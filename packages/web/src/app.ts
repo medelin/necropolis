@@ -5,9 +5,11 @@ import type { AuditResult, CoreDeps } from '@necropolis/core';
 import { el } from './dom';
 import { EXPLAINER_ID, buildExplainer } from './explainer';
 import { readManifestInput } from './input';
+import { copyReport } from './report';
 import { createMotionControl } from './motion';
 import { SAMPLE_CAPTURED_AT, liveDeps } from './modes';
 import { runSample } from './sample';
+import { mountSoundToggle } from './sound';
 import { openShipsLog } from './shipslog';
 import { buildScene } from './scene/scene';
 import type { LayoutVariant } from './scene/layout';
@@ -25,6 +27,20 @@ export interface AppOptions {
 export interface AppHandle {
   /** Resolves when no sample or live scan is running. */
   whenIdle(): Promise<void>;
+}
+
+/** `localStorage`, or a storage that throws when the browser denies access (the toggle tolerates it). */
+function safeLocalStorage(): Pick<Storage, 'getItem' | 'setItem'> {
+  try {
+    return window.localStorage;
+  } catch {
+    return {
+      getItem: () => null,
+      setItem: () => {
+        throw new Error('storage unavailable');
+      },
+    };
+  }
 }
 
 /** Mount the application into the given root element. */
@@ -47,6 +63,9 @@ export function mountApp(root: HTMLElement, options: AppOptions = {}): AppHandle
   });
   const textLabel = el('label', { for: 'manifest-text' }, 'Or paste a manifest');
   const scanButton = el('button', { type: 'button', id: 'scan' }, 'Scan the orbit');
+  const copyButton = el('button', { type: 'button', id: 'copy-report' }, 'Copy report');
+  copyButton.disabled = true;
+  const reportStatus = el('p', { id: 'report-status', role: 'status' });
   const summary = createSummaryRegion(root.ownerDocument);
   const sampleLink = el('a', { href: '#sample', id: 'try-sample' }, 'Try the ghost fleet sample');
 
@@ -86,6 +105,8 @@ export function mountApp(root: HTMLElement, options: AppOptions = {}): AppHandle
 
   function showResult(result: AuditResult): void {
     shown = result;
+    copyButton.disabled = false;
+    reportStatus.textContent = '';
     warnings.replaceChildren(...result.warnings.map((w) => el('li', {}, w)));
     summary.update(result);
     renderScene();
@@ -153,6 +174,14 @@ export function mountApp(root: HTMLElement, options: AppOptions = {}): AppHandle
     event.preventDefault();
     startSample();
   });
+  copyButton.addEventListener('click', () => {
+    const current = shown;
+    if (!current || copyButton.disabled) return;
+    reportStatus.textContent = '';
+    void copyReport(current).then((outcome) => {
+      if (outcome === 'copied') reportStatus.textContent = 'Report copied to the clipboard.';
+    });
+  });
   scanButton.addEventListener('click', () => {
     if (scanButton.disabled) return;
     running = scanLive();
@@ -201,10 +230,22 @@ export function mountApp(root: HTMLElement, options: AppOptions = {}): AppHandle
   headerControls.insertBefore(fileGroup, motionSlot);
   headerControls.insertBefore(scanButton, motionSlot);
   headerControls.insertBefore(toggle.element, motionSlot);
+  headerControls.insertBefore(copyButton, motionSlot);
   const explainer = buildExplainer();
   headerControls.insertBefore(explainer.headerLink, motionSlot);
   // The Motion toggle goes into its header slot; it also applies the stored state to the page.
   motionSlot.appendChild(createMotionControl(doc).element);
+  // The Sound toggle exists only when the build-time Audio_Flag is true. Vitest has no `define`, so guard it.
+  const soundToggle = mountSoundToggle(headerControls, {
+    audioAvailable: typeof __NECROPOLIS_AUDIO__ !== 'undefined' && __NECROPOLIS_AUDIO__,
+    storage: safeLocalStorage(),
+    createAudio: (url) => new Audio(url),
+    baseURI: doc.baseURI,
+    announce: (message) => {
+      reportStatus.textContent = message;
+    },
+  });
+  if (soundToggle) headerControls.insertBefore(soundToggle, motionSlot);
   const openExplainerFromHash = (): void => {
     if (window.location.hash === `#${EXPLAINER_ID}`) explainer.open();
   };
@@ -222,6 +263,7 @@ export function mountApp(root: HTMLElement, options: AppOptions = {}): AppHandle
     controls,
     explainer.element,
     scanStatus,
+    reportStatus,
     inputMessage,
     captureDate,
     notice,
