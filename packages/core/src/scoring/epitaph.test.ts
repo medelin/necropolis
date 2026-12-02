@@ -13,6 +13,7 @@ function pkg(overrides: Partial<ScoredPackage>): ScoredPackage {
     state: 'adrift',
     contaminated: false,
     ringCount: 0,
+    advisoryCount: 0,
     evidence: [],
     epitaph: '',
     lastPublishedAt: '2015-06-02T00:00:00Z',

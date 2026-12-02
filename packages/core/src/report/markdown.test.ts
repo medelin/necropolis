@@ -22,6 +22,7 @@ function pkg(entryObj: Entry, overrides: PkgOverrides = {}): ScoredPackage {
     state: 'alive',
     contaminated: false,
     ringCount: 0,
+    advisoryCount: 0,
     evidence: [],
     epitaph: '',
     ...overrides,
@@ -90,6 +91,7 @@ function fullResult(): AuditResult {
     wreckReason: 'presumed',
     contaminated: true,
     ringCount: 2,
+    advisoryCount: 4,
     lastPublishedAt: '2013-10-19T00:00:00.000Z',
     evidence: [
       {

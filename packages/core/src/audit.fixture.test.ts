@@ -458,3 +458,64 @@ describe("audit() — full-round fixture acceptance (Req 9.4, 9.5)", () => {
     ).rejects.toThrow(/Unknown manifest kind/);
   });
 });
+
+// ---------------------------------------------------------------------------
+// Web prerequisites: injected successors and advisoryCount
+// ---------------------------------------------------------------------------
+
+describe("audit() — injected successors and advisoryCount", () => {
+  it("uses deps.successors instead of reading the file", async () => {
+    const manifest = await readFixture("sample-requirements.txt");
+    const injected = {
+      successors: {
+        nose: { name: "injected-successor", source_url: "https://example.org/x" },
+      },
+    };
+    const result = await audit(manifest, "requirements.txt", {
+      ...makeAuditDeps(),
+      successors: injected,
+    });
+    const nose = result.packages.find((p) => p.entry.name === "nose");
+    expect(nose?.successor).toEqual({
+      name: "injected-successor",
+      source_url: "https://example.org/x",
+    });
+    // Entries absent from the injected map get no successor.
+    const pycrypto = result.packages.find((p) => p.entry.name === "pycrypto");
+    expect(pycrypto?.successor).toBeUndefined();
+  });
+
+  it("advisoryCount matches the evidence advisory list and the ring mapping", async () => {
+    const manifest = await readFixture("sample-requirements.txt");
+    const result = await audit(manifest, "requirements.txt", makeAuditDeps());
+    const byName = (n: string) => result.packages.find((p) => p.entry.name === n);
+    expect(byName("pycrypto")?.advisoryCount).toBe(4);
+    expect(byName("flask")?.advisoryCount).toBe(2);
+    expect(byName("nose")?.advisoryCount).toBe(0);
+    for (const p of result.packages) {
+      expect(Number.isInteger(p.advisoryCount)).toBe(true);
+      expect(p.contaminated).toBe(p.advisoryCount > 0);
+      const rings = p.advisoryCount >= 6 ? 3 : p.advisoryCount >= 3 ? 2 : p.advisoryCount >= 1 ? 1 : 0;
+      expect(p.ringCount).toBe(rings);
+    }
+  });
+});
+
+describe("audit schema — advisoryCount", () => {
+  it("requires advisoryCount as a non-negative integer", async () => {
+    const { validateAuditResult } = await import("./validate.js");
+    const manifest = await readFixture("sample-requirements.txt");
+    const result = await audit(manifest, "requirements.txt", makeAuditDeps());
+    await expect(validateAuditResult(result)).resolves.toBeUndefined();
+    const { advisoryCount: _omit, ...rest } = result.packages[0];
+    await expect(
+      validateAuditResult({ ...result, packages: [rest] }),
+    ).rejects.toThrow(/advisoryCount/);
+    await expect(
+      validateAuditResult({
+        ...result,
+        packages: [{ ...result.packages[0], advisoryCount: -1 }],
+      }),
+    ).rejects.toThrow(/advisoryCount/);
+  });
+});

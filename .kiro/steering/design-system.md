@@ -1,6 +1,6 @@
 ---
 inclusion: fileMatch
-fileMatchPattern: "web/**"
+fileMatchPattern: "packages/web/**"
 ---
 
 # Necropolis — Design System

@@ -1,0 +1,21 @@
+{
+  "name": "@necropolis/web",
+  "version": "0.0.1",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@necropolis/core": "*"
+  },
+  "devDependencies": {
+    "fast-check": "3.22.0",
+    "jsdom": "^26.1.0",
+    "typescript": "^5.8.3",
+    "vite": "^6.3.5",
+    "vitest": "2.1.9"
+  }
+}

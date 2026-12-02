@@ -12,6 +12,12 @@
 export { audit } from './audit.js';
 export type { AuditResult, AuditSummary, ManifestKind } from './audit.js';
 
+// --- Host helpers (browser and Node hosts) -----------------------------------
+export { safeRegistryUrl } from './sources/safe-url.js';
+export { makeFixtureFetch, FixtureNotFoundError } from './sources/fixture-fetch.js';
+export type { FixtureLoader } from './sources/fixture-fetch.js';
+export { successorsFromJson, loadSuccessors } from './successors/lookup.js';
+
 // --- Configuration ----------------------------------------------------------
 export { config } from './config.js';
 

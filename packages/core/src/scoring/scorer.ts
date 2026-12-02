@@ -23,6 +23,8 @@ export interface ScoredPackage {
   state: State;
   contaminated: boolean;
   ringCount: 0 | 1 | 2 | 3;
+  /** Number of advisories for the pinned version (0 when there is no pinned version). */
+  advisoryCount: number;
   evidence: EvidenceItem[];
   epitaph: string;
   successor?: Successor;
@@ -116,6 +118,7 @@ export function scorePackage(
       state: 'unknown',
       contaminated: false,
       ringCount: 0,
+      advisoryCount: 0,
       evidence,
       epitaph: '',
     };
@@ -226,6 +229,7 @@ export function scorePackage(
     state,
     contaminated,
     ringCount,
+    advisoryCount: advisories.length,
     evidence,
     lastPublishedAt: registry.latestPublishedAt,
     epitaph: '',

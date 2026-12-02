@@ -22,14 +22,14 @@ Conventions for every task:
 ## Tasks
 
 - [ ] 1. End-to-end slice: sample audit shown as a plain table
-  - [ ] 1.1 Align steering files and `.gitignore` with `packages/web`
+  - [x] 1.1 Align steering files and `.gitignore` with `packages/web`
     - `.kiro/steering/structure.md`: replace the `web/` line with `packages/web/  index.html, src/, styles/, assets/ (fonts/, img/, ASSETS.md), public/ (audio/, git-ignored)`, name `packages/web` alongside `mcp` and `gate` in the import-rules sentence, and change the asset-rules path `web/assets/ASSETS.md` to `packages/web/assets/ASSETS.md`
     - `.kiro/steering/design-system.md`: change only the front matter `fileMatchPattern` from `web/**` to `packages/web/**`; leave the body unchanged
     - `.gitignore`: add an explicit `packages/web/dist` line and an explicit `packages/web/public/audio/` line; confirm no line ignores `.kiro` or a subfolder
     - Do this before any file is created under `packages/web`
     - _Requirements: 1.4, 1.5, 1.6, 1.7_
 
-  - [ ] 1.2 Add the core prerequisites the web package needs
+  - [x] 1.2 Add the core prerequisites the web package needs
     - `packages/core/src/index.ts`: re-export `safeRegistryUrl`, `makeFixtureFetch`, `FixtureNotFoundError`, the `FixtureLoader` type, `successorsFromJson` and `loadSuccessors`
     - `packages/core/src/sources/types.ts` and `audit.ts`: add optional `successors?: unknown` to `CoreDeps` and call `loadSuccessors(deps.successors)` so a browser host can inject the parsed `data/successors.json`
     - `packages/core/src/scoring/scorer.ts` and `audit-schema.json`: add `advisoryCount: number` to `ScoredPackage` (0 when no pinned version), set from the advisory list the scorer already has; keep the ring-count mapping unchanged
@@ -37,7 +37,7 @@ Conventions for every task:
     - No Node-only or DOM-only API enters `core`
     - _Requirements: 1.2, 1.3, 2.7, 5.1, 7.8, 17.1_
 
-  - [ ] 1.3 Scaffold the `packages/web` workspace package
+  - [x] 1.3 Scaffold the `packages/web` workspace package
     - Root `package.json`: add `packages/web` to `workspaces`; add scripts `test` (`npm test --workspaces --if-present`) and `build` (`npm run build -w packages/web`)
     - Create `packages/web/package.json` (name `@necropolis/web`, private, type module, scripts `dev`, `build`, `test`; dependency `@necropolis/core`), `tsconfig.json` (strict, ES2022, DOM lib, Vite client types), `vite.config.ts` (`base: './'`, `server.fs.allow` includes the repo root so `fixtures/` and `data/` can be imported), `vitest.config.ts` (jsdom environment, tests next to code)
     - Create `packages/web/index.html` with a placeholder heading, `src/main.ts` that mounts `src/app.ts` (a stub is fine), and the empty `styles/` and `assets/` folders
@@ -46,26 +46,26 @@ Conventions for every task:
     - Add one smoke test that imports `@necropolis/core` and checks `config.ADRIFT_MONTHS === 24`
     - _Requirements: 1.1, 1.2, 1.8, 1.9, 1.10, 16.2_
 
-  - [ ] 1.4 Implement the safe DOM helpers in `packages/web/src/dom.ts`
+  - [x] 1.4 Implement the safe DOM helpers in `packages/web/src/dom.ts`
     - Export `el`, `svgEl` (via `createElement` / `createElementNS`; text through `textContent`, attributes through `setAttribute`) and `safeLink(label, url)` exactly as in the design: an `<a>` only when core `safeRegistryUrl(url)` returns an href, with `rel="noopener noreferrer"` and the canonical href; otherwise a text node holding the label
     - Export a `text(value)` helper (text node) so no caller needs another path for registry text
     - _Requirements: 17.1, 17.3, 17.4, 17.5, 17.6, 17.7, 17.9, 18.1, 18.2, 18.3_
 
-  - [ ] 1.5 Write property test for link safety
+  - [x] 1.5 Write property test for link safety
     - **Property 7: Link safety**
     - Generate hostile and clean URL strings with fast-check (`javascript:`, mixed-case `JaVaScRiPt:`, `data:`, `file:`, `//host`, relative paths, `ftp:`, whitespace and control characters, arbitrary strings, `undefined`) and assert the anchor or plain-text outcome from the design sketch
     - Add example cases from the design (`https://example.org/a` becomes an anchor; the seven rejected inputs become text)
     - File: `packages/web/src/dom.test.ts`
     - **Validates: Requirements 17.1–17.9**
 
-  - [ ] 1.6 Write property test for inert registry text and the static source check
+  - [x] 1.6 Write property test for inert registry text and the static source check
     - **Property 8: Registry text is inert**
     - Generate hostile strings (`<img src=x onerror=alert(1)>`, `<script>`, quotes, `&`, random mixes of `<>&"'`) and render them with `el`, `svgEl` and `text`; assert the text appears literally, the element-tag multiset equals that of a benign render, and no `on*` attribute exists. Extended to scene, Ship's log, warnings and summary in tasks 8 and 9
     - Add `no-inner-html.test.ts`: read every non-test `*.ts` file under `packages/web/src` and fail on `innerHTML`, `outerHTML`, `insertAdjacentHTML`, `document.write` or `new DOMParser`
     - Files: `packages/web/src/dom-inert.test.ts`, `packages/web/src/no-inner-html.test.ts`
     - **Validates: Requirements 18.1–18.6**
 
-  - [ ] 1.7 Implement sample mode and the plain Manifest table
+  - [x] 1.7 Implement sample mode and the plain Manifest table
     - `src/modes.ts`: `sampleDeps()` returns a fetch built with `makeFixtureFetch(loader)` where `loader` uses `import.meta.glob('../../../fixtures/**/*.json')` (lazy, bundled at build time), a fixed clock at `SAMPLE_CAPTURED_AT`, a no-op cache, and `successors` from the imported `data/successors.json`. Do not set `fixtureMode`
     - `src/sample.ts`: import `fixtures/sample-requirements.txt` and `fixtures/sample-package.json` with `?raw`; run `audit` for both manifests and merge into one `AuditResult` (summed summary, concatenated packages and warnings)
     - `src/table/table.ts`: `renderTable(result)` builds a semantic `<table>` with `<th scope>` header cells and the columns Package, Ecosystem, Pinned version, State, Last release, Signals, Advisories, Successor. Show "—" for no pin and "no signal" for no release date. The Successor cell shows the name as `safeLink(name, source_url)`. Package names are plain text for now (the Ship's log button arrives in task 9). Rows follow the Scene order: contaminated first, then alphabetical by name
@@ -73,7 +73,7 @@ Conventions for every task:
     - `npm run build` bundles the fixtures and sample manifests into `dist/`
     - _Requirements: 2.1, 2.2, 2.3, 2.4, 2.5, 2.6, 5.1, 5.2, 5.3, 5.4, 5.5, 5.6, 13.10, 16.3, 17.1, 18.1_
 
-  - [ ] 1.8 Write tests for sample mode and the table
+  - [x] 1.8 Write tests for sample mode and the table
     - **Property 5: Sample mode is offline-safe**
     - Replace `globalThis.fetch` with a function that fails the test, run the sample scan, and assert no call happens; assert a URL without a fixture fails with a `FixtureNotFoundError` that names the URL
     - Assert `SAMPLE_CAPTURED_AT` equals the newest `capturedAt` among the fixture files (read with `node:fs` in the test) so the constant cannot drift

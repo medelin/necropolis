@@ -79,6 +79,7 @@ describe('contamination ring thresholds', () => {
         advisories(n),
       );
       expect(p.ringCount).toBe(rings);
+      expect(p.advisoryCount).toBe(n);
       expect(p.contaminated).toBe(n > 0);
     });
   }
@@ -93,6 +94,7 @@ describe('no pinned version', () => {
     );
     expect(p.contaminated).toBe(false);
     expect(p.ringCount).toBe(0);
+    expect(p.advisoryCount).toBe(0);
   });
 });
 

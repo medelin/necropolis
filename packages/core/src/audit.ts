@@ -185,7 +185,7 @@ export async function audit(
 
   // --- Fetch all data concurrently (the limiter caps real concurrency) ------
   const [successors, osv, ...lookups] = await Promise.all([
-    loadSuccessors() as Promise<Map<string, Successor>>,
+    loadSuccessors(deps.successors) as Promise<Map<string, Successor>>,
     fetchOsvDataDetailed(entries, clientDeps),
     ...entries.map((entry) => lookupRegistry(entry, clientDeps)),
   ]);

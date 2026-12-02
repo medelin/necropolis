@@ -20,6 +20,8 @@ export interface CoreDeps {
   clock: Clock;
   cache: Cache;
   fixtureMode?: boolean; // override fetch with fixture adapter
+  /** Parsed `data/successors.json`, injected by hosts that cannot import it (browser). */
+  successors?: unknown;
 }
 
 /** Cache TTL for registry responses: 24 hours, per the data-source budget. */

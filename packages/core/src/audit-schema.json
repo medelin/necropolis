@@ -29,12 +29,13 @@
   "$defs": {
     "ScoredPackage": {
       "type": "object",
-      "required": ["entry", "state", "contaminated", "ringCount", "evidence", "epitaph"],
+      "required": ["entry", "state", "contaminated", "ringCount", "advisoryCount", "evidence", "epitaph"],
       "properties": {
         "entry":       { "$ref": "#/$defs/Entry" },
         "state":       { "enum": ["alive", "adrift", "wreck", "unknown"] },
         "contaminated":{ "type": "boolean" },
         "ringCount":   { "enum": [0, 1, 2, 3] },
+        "advisoryCount": { "type": "integer", "minimum": 0 },
         "evidence":    { "type": "array", "items": { "$ref": "#/$defs/EvidenceItem" } },
         "epitaph":     { "type": "string" },
         "successor":   { "$ref": "#/$defs/Successor" }
