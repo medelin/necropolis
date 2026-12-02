@@ -96,18 +96,18 @@ Conventions for every task:
     - File: `packages/web/src/build.test.ts`
     - _Requirements: 16.1, 16.2, 16.3, 16.4, 16.5, 16.6, 16.8_
 
-- [ ] 3. Live mode: own manifest, caching and failure handling
-  - [ ] 3.1 Implement `src/clock.ts` and `src/cache.ts`
+- [x] 3. Live mode: own manifest, caching and failure handling
+  - [x] 3.1 Implement `src/clock.ts` and `src/cache.ts`
     - `clock.ts`: system clock implementing the core `Clock`
     - `cache.ts`: `makeSessionCache()` implements the core `Cache` with an in-memory `Map` and a `sessionStorage` mirror keyed by URL, 24-hour TTL checked against the injected clock (an entry 24 hours old or older counts as absent), memory-only when `sessionStorage` throws, with no user-facing error
     - _Requirements: 4.5, 4.6, 4.7, 4.8_
 
-  - [ ]* 3.2 Write unit tests for the session cache
+  - [x]* 3.2 Write unit tests for the session cache
     - Fresh entry returned without fetching; entry at exactly 24 h is absent; entry at 23 h 59 min is returned; `sessionStorage` mirror is written and read; a throwing `sessionStorage` falls back to memory silently
     - File: `packages/web/src/cache.test.ts`
     - _Requirements: 4.5, 4.6, 4.7, 4.8_
 
-  - [ ] 3.3 Implement live-mode input and scanning
+  - [x] 3.3 Implement live-mode input and scanning
     - `src/modes.ts`: add `liveDeps()` (global `fetch`, system clock, session cache, successors JSON)
     - `src/input.ts`: `detectKind(fileName | undefined, text)` (file name first; for pasted text, content that parses as a JSON object is `package.json`, anything else `requirements.txt`) and `readManifestInput()` for the file input and the text area
     - `src/app.ts`, `index.html`: file input (accepts `requirements.txt` and `package.json`), text area, "Scan the orbit" button, a scan-in-progress status (`role="status"`), a warnings region below the header listing every core warning, a message asking for a manifest when none is given (no request issued), and an empty Manifest when no entries are recognised
@@ -115,17 +115,17 @@ Conventions for every task:
     - Requests go only to the PyPI, npm and OSV.dev endpoints; the GitHub API is never called
     - _Requirements: 3.1, 3.2, 3.3, 3.4, 3.5, 3.6, 3.7, 3.8, 3.9, 3.10, 4.3, 4.4, 4.9, 18.6_
 
-  - [ ]* 3.4 Write unit tests for input handling
+  - [x]* 3.4 Write unit tests for input handling
     - `detectKind` for file names and for pasted JSON object, JSON array, plain text and empty text; empty input shows the message and issues no request; zero recognised entries shows the warnings and a table with no rows; the progress status is present while a scan runs
     - File: `packages/web/src/input.test.ts`
     - _Requirements: 3.4, 3.5, 3.6, 3.8, 3.9_
 
-  - [ ]* 3.5 Write live-mode integration tests with a stub fetch
+  - [x]* 3.5 Write live-mode integration tests with a stub fetch
     - Stub `FetchFn` serves fixture bodies and records calls. Assert at most 6 requests in flight at any moment, a manifest of 160 packages produces the 150-package audit plus the warning "Omitted 10 packages (limit 150)", one failing package becomes `unknown` while the others keep their states, all requests failing shows every package as no signal and the sample notice, a second scan within 24 h issues no new requests, and every requested URL belongs to the three allowed hosts
     - File: `packages/web/src/live.test.ts`
     - _Requirements: 3.10, 4.1, 4.2, 4.3, 4.4, 4.5, 4.9_
 
-- [ ] 4. Checkpoint - Ensure all tests pass
+- [x] 4. Checkpoint - Ensure all tests pass
   - Run `npm test` and `npm run build`. Ensure all tests pass, ask the user if questions arise.
 
 - [ ] 5. Scene layout and a first scene (labelled placeholders)

@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 import { makeFixtureFetch } from '@necropolis/core';
-import type { CoreDeps, FixtureLoader } from '@necropolis/core';
+import type { Cache, CoreDeps, FixtureLoader } from '@necropolis/core';
+import { makeSessionCache } from './cache';
+import { systemClock } from './clock';
 import successorsData from '../../../data/successors.json';
 
 /**
@@ -21,6 +23,21 @@ export const fixtureLoader: FixtureLoader = async (fixturePath: string) => {
   if (!load) throw new Error(`No bundled fixture: ${fixturePath}`);
   return load();
 };
+
+let sessionCache: Cache | undefined;
+
+/** Live mode: global fetch, system clock, session cache, bundled successors. */
+export function liveDeps(): CoreDeps {
+  // One cache per page, so a repeat scan is served from memory even when
+  // sessionStorage is unavailable.
+  sessionCache ??= makeSessionCache(systemClock);
+  return {
+    fetch: (url, init) => globalThis.fetch(url, init),
+    clock: systemClock,
+    cache: sessionCache,
+    successors: successorsData,
+  };
+}
 
 /** Sample mode: fixture fetch, fixed clock at the Capture_Date, no-op cache. */
 export function sampleDeps(): CoreDeps {

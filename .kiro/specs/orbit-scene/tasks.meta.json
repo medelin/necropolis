@@ -76,6 +76,39 @@
         "chatSessionId": "sess_45ccbdae-91c1-4f58-b9e0-5f8e591c28e2",
         "timestamp": 1796214049193
       }
+    ],
+    "3.1 Implement `src/clock.ts` and `src/cache.ts`": [
+      {
+        "executionId": "232943cd-c1df-4f65-b491-c9c13d24615d",
+        "chatSessionId": "sess_79e0c1ef-cff8-4460-97a2-d0413327ab80",
+        "timestamp": 1796216358369
+      }
+    ],
+    "3.3 Implement live-mode input and scanning": [
+      {
+        "executionId": "232943cd-c1df-4f65-b491-c9c13d24615d",
+        "chatSessionId": "sess_79e0c1ef-cff8-4460-97a2-d0413327ab80",
+        "timestamp": 1796216421475
+      }
+    ],
+    "4. Checkpoint - Ensure all tests pass": [
+      {
+        "executionId": "232943cd-c1df-4f65-b491-c9c13d24615d",
+        "chatSessionId": "sess_79e0c1ef-cff8-4460-97a2-d0413327ab80",
+        "timestamp": 1796216707380
+      },
+      {
+        "executionId": "232943cd-c1df-4f65-b491-c9c13d24615d",
+        "chatSessionId": "sess_79e0c1ef-cff8-4460-97a2-d0413327ab80",
+        "timestamp": 1796216710625
+      }
+    ],
+    "3. Live mode: own manifest, caching and failure handling": [
+      {
+        "executionId": "232943cd-c1df-4f65-b491-c9c13d24615d",
+        "chatSessionId": "sess_79e0c1ef-cff8-4460-97a2-d0413327ab80",
+        "timestamp": 1796216714203
+      }
     ]
   }
 }
