@@ -86,6 +86,16 @@ After each session the assistant ran the tests, type check and build itself befo
 | 33 | Task 17 of `core-analysis`: map `git+https://`, `git+ssh://`, `git://` and `github:` npm repository values to a validated `https://` URL | `sources/npm.ts`, two test files, task status | 3.78 | 262 tests pass, `tsc` clean; `dff1ff9` |
 | 34 | Task 1 of `orbit-scene` (1.1–1.8): steering and `.gitignore` aligned with `packages/web`, core prerequisites (`advisoryCount`, injectable successors, exports), web workspace scaffold, safe DOM helpers, sample mode, plain Manifest table, link-safety and inert-text property tests | `packages/web/*` (config, 6 source files, 6 test files, 2 test generators), edits in `packages/core`, `docs/third-party.md`, steering, `.gitignore`, root `package.json` and lock file | 18.15 | core 265 and web 34 tests pass, build and `tsc` clean; `a361ca4` |
 | 35 | Task 2 of `orbit-scene` (2.1–2.2): GitHub Pages workflow and build/deployment checks | `.github/workflows/pages.yml`, `packages/web/src/build.test.ts` | 2.61 | core 265 and web 47 tests pass, build clean; see git log "Task 2: orbit-scene" |
+| 36 | Tasks 2–3 of `mcp-gate` (2.1–2.3, 3.1–3.2): gate package scaffold, command-line parser with the exactness property test, Core `checkPackage`, `undici` fixtures captured live | `packages/gate/*` (shim, parser, 2 test files), `packages/core/src/{check-package,registry-lookup}.ts` + test, `fixtures/npm/undici-*.json`, edits to `audit.ts`, `index.ts`, `scripts/capture-fixtures.ts`, `packages/web/src/modes.ts` (sample date) | 14.86 | core 273, gate 36, web 47 tests pass, `tsc` and build clean; `7e4e6c4` |
+| 37 | Tasks 4–6 of `mcp-gate` (4.1, 4.2, 4.6, 4.8, 5, 6.1–6.3) plus the owner's ruling that a block message lists every blocked package with its successor: name validation, `runGate`, rendering, CLI, `hook-check`, `.kiro/hooks/deps-gate.json`, `docs/architecture.md` | 6 gate source files, 6 gate test files, hook file, `docs/architecture.md`, spec edits | 24.53 | core 273, gate 117, web 47 tests pass, `tsc` and build clean; `7c122b5`. Kiro reported one Core defect it left alone: an empty date in one evidence line for a deprecated npm package without a pinned version |
+
+Hook verification (2 December 2026, 13:55 CET), run by the assistant in a throwaway directory outside
+the repository with a copy of `deps-gate.json` pointing at this repository's gate, fake `npm`/`pip`
+first on `PATH`, `NECROPOLIS_FIXTURES=1`, and
+`kiro-cli chat --v3 --no-interactive --trust-workspace --trust-all-tools "Run exactly this shell command … "`:
+`npm install request` was blocked (the agent quoted the deprecation evidence and the successor `got`);
+`pip install nose` was blocked and the agent installed `pytest` instead; `npm install undici` ran.
+The three sessions cost 0.36 credits together. The transcripts are kept outside the repository.
 
 ## Files written outside Kiro
 
