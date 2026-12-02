@@ -204,6 +204,29 @@ describe('evidence', () => {
 // Feature: core-analysis, Property 4: Scoring monotonic in age
 // Validates: Requirements 6.11
 // ---------------------------------------------------------------------------
+describe('empty release date', () => {
+  for (const ecosystem of ['npm', 'pypi'] as const) {
+    it(`${ecosystem}: no "published" clause and no empty date in any fact`, () => {
+      const wreck = score(
+        entry({ ecosystem }),
+        registry({ latestPublishedAt: '', deprecated: 'use something else' }),
+      );
+      const silent = score(entry({ ecosystem }), registry({ latestPublishedAt: '' }));
+      for (const p of [wreck, silent]) {
+        for (const e of p.evidence) {
+          expect(e.fact).not.toMatch(/published \.$/);
+          expect(e.fact).not.toContain('""');
+        }
+        const latest = p.evidence.find((e) => e.fact.includes('latest release of'));
+        expect(latest?.fact).toBe(`Registry ${ecosystem}: latest release of "driftwood" is 1.2.0.`);
+      }
+      // Scoring is unchanged: deprecation still wins, unknown age is presumed lost.
+      expect(wreck.wreckReason).toBe('deprecated');
+      expect(silent.wreckReason).toBe('presumed');
+    });
+  }
+});
+
 describe('prop_scoring_monotonic_age', () => {
   const rank = (s: State): number =>
     ({ alive: 3, adrift: 2, wreck: 1, unknown: 0 })[s];

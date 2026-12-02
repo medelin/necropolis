@@ -274,6 +274,12 @@ Build the pure analysis engine in `packages/core` — a TypeScript ES-module pac
   - (c) Add example tests and fast-check property tests in `sources/registry-url-safety.test.ts`: example cases for each supported form; property that mapped output is always `https:`/`http:` and passes `safeRegistryUrl`; hostile inputs such as `git+javascript:…`, `git+https://user:pass@host/…` and `git://host/../..` never produce a non-`http(s)` URL or user-info
   - _Requirements: 10.1–10.9_
 
+- [x] 18. Fix empty release date in the scorer's latest-release evidence fact
+  - (a) Cause: for a deprecated npm latest without a pinned version, `sources/npm.ts` deliberately skips the full packument (no `time` map), so `RegistryData.latestPublishedAt` is `""`; `scoring/scorer.ts` printed `published .` (and `unparsable release date ""` for non-explicit cases). The same empty fallback exists in `sources/pypi.ts` when no upload time is found, and the scorer fix covers both ecosystems.
+  - (b) In `scoring/scorer.ts` omit the `, published …` clause when `latestPublishedAt` is empty and say "no release date" instead of `unparsable release date ""`; no scoring rule, state or threshold changes, and the lazy full-packument request plan in `npm.ts` is unchanged
+  - (c) Tests: `check-package.test.ts` (npm `request` without a version, fixture mode: no fact matches `/published \.$/` or contains an empty date); `scoring/scorer.test.ts` 'empty release date' (npm and pypi, explicit-signal and silent cases)
+  - _Requirements: 6.13_
+
 ## Notes
 
 - Tasks marked with `*` are optional and can be skipped for a faster MVP
@@ -309,7 +315,8 @@ Build the pure analysis engine in `packages/core` — a TypeScript ES-module pac
     { "id": 17, "tasks": ["14"] },
     { "id": 18, "tasks": ["15"] },
     { "id": 19, "tasks": ["16"] },
-    { "id": 20, "tasks": ["17"] }
+    { "id": 20, "tasks": ["17"] },
+    { "id": 21, "tasks": ["18"] }
   ]
 }
 ```

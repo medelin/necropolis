@@ -133,6 +133,7 @@ The `core-analysis` feature is the pure engine that powers Necropolis. It runs u
 10. WHERE a successor entry exists in `data/successors.json` for the package, THE Scorer SHALL attach the successor `{name, source_url}` to the result.
 11. FOR ALL pairs of scored results where one package's most recent release is strictly older than another's (all other inputs equal), THE Scorer SHALL never assign the older package a healthier state than the newer package (monotonic-in-age property).
 12. FOR ALL pairs of scored results where one package has strictly more OSV advisories than another (all other inputs equal), THE Scorer SHALL never assign the package with more advisories a lower ring count than the package with fewer advisories (monotonic-in-advisories property).
+13. THE Scorer SHALL NOT emit an evidence fact containing an empty date; WHEN the release date of the latest release is unknown, THE Scorer SHALL omit the 'published …' clause from that fact.
 
 ---
 

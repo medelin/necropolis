@@ -54,6 +54,17 @@ describe("checkPackage()", () => {
     expect(r.evidence.some((e) => /deprecat/i.test(e.fact))).toBe(true);
   });
 
+  it("request (npm, no version) has no evidence fact with an empty date", async () => {
+    const r = await checkPackage("npm", "request", undefined, makeDeps());
+    expect(r.state).toBe("wreck");
+    for (const e of r.evidence) {
+      expect(e.fact).not.toMatch(/published \.$/);
+      expect(e.fact).not.toMatch(/published\s*[.,;]|""/);
+    }
+    const latest = r.evidence.find((e) => e.fact.includes("latest release of"));
+    expect(latest?.fact).toBe('Registry npm: latest release of "request" is 2.88.2.');
+  });
+
   it("express (npm) is alive and not contaminated", async () => {
     const r = await checkPackage("npm", "express", undefined, makeDeps());
     expect(r.state).toBe("alive");

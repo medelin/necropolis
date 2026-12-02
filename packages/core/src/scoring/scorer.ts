@@ -165,8 +165,12 @@ export function scorePackage(
   }
 
   // --- Evidence ------------------------------------------------------------
+  // The release date can be unknown (e.g. npm deprecated latest without the
+  // full packument); never print an empty date in a fact.
+  const hasPublishedAt = registry.latestPublishedAt.trim() !== '';
+  const publishedClause = hasPublishedAt ? `, published ${registry.latestPublishedAt}` : '';
   evidence.push({
-    fact: `Registry ${entry.ecosystem}: latest release of "${entry.name}" is ${registry.latestVersion}, published ${registry.latestPublishedAt}.`,
+    fact: `Registry ${entry.ecosystem}: latest release of "${entry.name}" is ${registry.latestVersion}${publishedClause}.`,
     source_url: registryUrl(entry),
     observed_at: observedAt,
   });
@@ -193,7 +197,7 @@ export function scorePackage(
     });
   } else {
     evidence.push({
-      fact: `Registry returned an unparsable release date "${registry.latestPublishedAt}"; package treated as silent beyond ${config.WRECK_MONTHS} months.`,
+      fact: `Registry returned ${hasPublishedAt ? `an unparsable release date "${registry.latestPublishedAt}"` : 'no release date'}; package treated as silent beyond ${config.WRECK_MONTHS} months.`,
       source_url: registryUrl(entry),
       observed_at: observedAt,
     });
