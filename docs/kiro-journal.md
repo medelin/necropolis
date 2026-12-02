@@ -63,3 +63,10 @@
 - **Spec task files changed:** none
 - **Files changed this session:** `docs/provenance.md`
 
+## 2026-12-02T21:02:11.882Z — kiro-cli
+
+- **Session:** sess_d30
+- **Branch or commit:** main
+- **Spec task files changed:** none
+- **Files changed this session:** `docs/provenance.md`
+
