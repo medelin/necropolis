@@ -112,3 +112,10 @@
 - **Spec task files changed:** none
 - **Files changed this session:** `packages/core/src/audit.npm-time.regress.test.ts`, `packages/core/src/audit.osv-shape.regress.test.ts`, `packages/core/src/sources/npm.ts`, `packages/core/src/sources/osv.ts`
 
+## 2026-12-03T10:08:51.819Z — kiro-cli
+
+- **Session:** sess_040
+- **Branch or commit:** main
+- **Spec task files changed:** none
+- **Files changed this session:** `.kiro/specs/core-analysis/design.md`, `.kiro/specs/core-analysis/requirements.md`, `docs/architecture.md`, `package-lock.json`, `package.json`
+

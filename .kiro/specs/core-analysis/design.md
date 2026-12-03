@@ -277,6 +277,8 @@ State assignment rules applied in priority order (first match wins):
 | Yes | none | > 24 and ≤ 48 months | `adrift` | "silent since \<year\>" |
 | Yes | none | > 48 months | `wreck` | "presumed lost" |
 
+> Age is measured in whole months (`monthsBetween`): a release is older than 24 (48) months only after 25 (49) full months have passed.
+
 > "dead" is used only when an explicit registry signal is present (deprecated, yanked, Inactive).
 
 Contamination and ring count (Req 6.6):

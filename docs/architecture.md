@@ -62,7 +62,7 @@ stateDiagram-v2
     state "wreck (presumed lost)" as wreck_presumed
 ```
 
-The state is decided in the order above, first match wins (`scorePackage` in `core/src/scoring/scorer.ts`). The two thresholds are `config.ADRIFT_MONTHS` (24) and `config.WRECK_MONTHS` (48) in `core/src/config.ts`. An age of exactly 24 months is `alive`, exactly 48 is `adrift`. A missing or unparsable release date counts as silence beyond 48 months.
+The state is decided in the order above, first match wins (`scorePackage` in `core/src/scoring/scorer.ts`). The two thresholds are `config.ADRIFT_MONTHS` (24) and `config.WRECK_MONTHS` (48) in `core/src/config.ts`. Age is measured in whole months, so "more than 24 (48) months" means at least 25 (49) full months. An age of 24 months, however many days beyond, is `alive`; 48 is `adrift`. A missing or unparsable release date counts as silence beyond 48 months.
 
 `contaminated` is a flag beside the state, not a state:
 

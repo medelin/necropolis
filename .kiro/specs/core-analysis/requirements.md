@@ -122,9 +122,9 @@ The `core-analysis` feature is the pure engine that powers Necropolis. It runs u
 #### Acceptance Criteria
 
 1. WHEN a package's most recent release date is within the 24-month threshold from the audit time, THE Scorer SHALL assign state `alive`, provided no explicit deprecation, yanked, or inactive signal is present.
-2. WHEN a package's most recent release date is more than 24 months but no more than 48 months before the audit time, and no explicit deprecation, yanked, or inactive signal is present, THE Scorer SHALL assign state `adrift`.
+2. WHEN a package's most recent release date is more than 24 months but no more than 48 months before the audit time (age is measured in whole months, so a release counts as older than 24 months only after 25 full months have passed), and no explicit deprecation, yanked, or inactive signal is present, THE Scorer SHALL assign state `adrift`.
 3. WHEN a package carries an explicit registry signal (npm `deprecated`, PyPI `yanked`, or PyPI classifier `Development Status :: 7 - Inactive`), THE Scorer SHALL assign state `wreck` regardless of the last release date.
-4. WHEN a package's most recent release date is more than 48 months before the audit time and no explicit registry signal is present, THE Scorer SHALL assign state `wreck` and label the package as "presumed lost" rather than "dead" in its evidence.
+4. WHEN a package's most recent release date is more than 48 months before the audit time (age is measured in whole months, so a release counts as older than 48 months only after 49 full months have passed) and no explicit registry signal is present, THE Scorer SHALL assign state `wreck` and label the package as "presumed lost" rather than "dead" in its evidence.
 5. WHEN the registry did not respond or the package was not found, THE Scorer SHALL assign state `unknown`.
 6. WHEN OSV.dev reports one or more advisories for a package's pinned version, THE Scorer SHALL set the `contaminated` flag on that package's result and assign a ring count of 1 for 1–2 advisories, 2 for 3–5 advisories, and 3 for 6 or more advisories.
 7. THE Scorer SHALL store the 24-month and 48-month age thresholds in a single exported configuration object so they can be changed in one place.
