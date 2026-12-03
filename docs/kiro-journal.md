@@ -119,3 +119,10 @@
 - **Spec task files changed:** none
 - **Files changed this session:** `.kiro/specs/core-analysis/design.md`, `.kiro/specs/core-analysis/requirements.md`, `docs/architecture.md`, `package-lock.json`, `package.json`
 
+## 2026-12-03T10:12:16.093Z — kiro-cli
+
+- **Session:** sess_a26
+- **Branch or commit:** main
+- **Spec task files changed:** none
+- **Files changed this session:** `packages/web/src/contrast.test.ts`, `packages/web/src/reduced-motion.test.ts`
+
