@@ -1,6 +1,23 @@
 # Necropolis
 
+[![CI](https://github.com/medelin/necropolis/actions/workflows/ci.yml/badge.svg)](https://github.com/medelin/necropolis/actions/workflows/ci.yml)
+
 Every project orbits a graveyard. See which of your dependencies are dead, and keep your AI agent from salvaging them.
+
+## For judges
+
+**60-second path.** Open <https://medelin.github.io/necropolis/#sample>. Read the orbit scene, then the Manifest table, which carries the same information. Open the Ship's log of a wreck to see its evidence and the link to the source. Press Copy report to get the Markdown report.
+
+**Where Kiro was used.**
+- Three specs in `.kiro/specs/` (`core-analysis`, `orbit-scene`, `mcp-gate`), each with requirements, design and tasks. Every task box is checked.
+- Steering in `.kiro/steering/`.
+- Two hooks in `.kiro/hooks/`. `deps-gate` blocks installing dead or contaminated packages and names a successor. It was verified in kiro-cli 3.8.1 and Kiro IDE 1.5.37.
+- The MCP server in `packages/mcp`.
+- The custom agent `.kiro/agents/necropolis-engineer.json`.
+
+**How to verify.** Run `npm ci`, `npm test` and `npm run build`. `npm test` ran 1129 tests across four packages on 3 December 2026 (core 468, gate 244, mcp 15, web 402). Diagrams are in [docs/architecture.md](docs/architecture.md).
+
+**Who wrote what.** [docs/provenance.md](docs/provenance.md) lists every Kiro session and the files written outside Kiro. [docs/kiro-journal.md](docs/kiro-journal.md) is written by the `report-on-stop` hook.
 
 ## What it is
 

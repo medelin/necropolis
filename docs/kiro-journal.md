@@ -140,3 +140,10 @@
 - **Spec task files changed:** none
 - **Files changed this session:** `README.md`, `docs/architecture.md`, `docs/provenance.md`
 
+## 2026-12-03T11:57:33.292Z — kiro-cli
+
+- **Session:** sess_595
+- **Branch or commit:** main
+- **Spec task files changed:** none
+- **Files changed this session:** `.github/workflows/ci.yml`, `README.md`, `docs/provenance.md`
+

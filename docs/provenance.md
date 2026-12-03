@@ -108,6 +108,17 @@ After each session the assistant ran the tests, type check and build itself befo
 | 55 | third security review: the configuration check of session 53 missed the per-worktree configuration. Decision of the owner: the hooks execute no git and no other command. Kiro deleted `git.ts`, reads the branch from `.git/HEAD` as text and finds changed files with a bounded file walk; tests spy on every `child_process` export (Requirement 9.11 rewritten, task 8.6) | `packages/gate/src/{head-reader,bounded-walk}.ts`, `journal.ts`, 5 test files, `git.ts` and its test deleted, spec, README and architecture edits | 15.80 | core 276, gate 228, mcp 15, web 339 tests pass, `tsc` and build clean; `3a23606`. No non-test source file in the repository imports `child_process` |
 | 56 | README tagline restored to the original wording by owner decision; one line in README.md changed by Kiro | `README.md` (line 3) | n/a | committed as 276b75e |
 | 57 | kiro-cli, started by the assistant | assistant | README and architecture updated after the IDE hook verification of 3 December 2026 | `README.md`, `docs/architecture.md` | n/a | documentation only |
+| 58 | 2026-12-03 | kiro-cli 3.8.1, V3 | assistant | task B1: closed box 8.6 in `mcp-gate/tasks.md`; commit `c29109b` | `.kiro/specs/mcp-gate/tasks.md` | 0.49 for row 58 and the interrupted first attempt of row 59 together (group total) |
+| 59 | 2026-12-03 | kiro-cli 3.8.1, V3 | assistant | task K1: custom agent `necropolis-engineer` and manual steering `testing.md`; from this row on the sessions ran through that agent; commit `87e8857` | `.kiro/agents/necropolis-engineer.json`, `.kiro/steering/testing.md` | 6.61 for rows 59 to 61 together (group total) |
+| 60 | 2026-12-03 | kiro-cli 3.8.1, V3 | assistant | task D2: Mermaid diagrams in `docs/architecture.md`; commit `9016525` | `docs/architecture.md` | (see 59, group total) |
+| 61 | 2026-12-03 | kiro-cli 3.8.1, V3 | assistant | task T1: gap tests for core and gate; 2 product defects reported and not fixed; commit `c54ff1b` | 7 new test files | (see 59, group total) |
+| 62 | 2026-12-03 | kiro-cli 3.8.1, V3 | assistant | task T2: robustness tests for audit and live mode; 2 defects reported; commit `a0c9170` | test files | 10.29 for rows 62 to 66 and row 57 together (group total) |
+| 63 | 2026-12-03 | kiro-cli 3.8.1, V3 | assistant | task F1: fix of the two defects with regression tests; commit `05948e0` | `npm.ts`, `osv.ts`, regression tests | (see 62, group total) |
+| 64 | 2026-12-03 | kiro-cli 3.8.1, V3 | assistant | task Q1: requirements 6.2 and 6.4 worded as whole months, scorer unchanged; commit `d236a18` | spec edits | (see 62, group total) |
+| 65 | 2026-12-03 | kiro-cli 3.8.1, V3 | assistant | task T3: contrast and reduced-motion tests; 2 known contrast gaps marked `it.fails`, CSS fix deferred; commit `50ccb03` | test files | (see 62, group total) |
+| 66 | 2026-12-03 | kiro-cli 3.8.1, V3 | assistant | a diagnostic probe hook file created for the IDE test; never committed and removed | none (file removed) | (see 62, group total) |
+
+The credit counter was read only between groups, so the Credits column gives group totals and the cost of a single row was not measured. Row 57 was written before rows 58 to 66 were summarised, so the numbering follows the summary, not the clock.
 
 MCP verification (2 December 2026, 17:50 CET), run by the assistant in this repository with
 `NECROPOLIS_FIXTURES=1 kiro-cli chat --v3 --no-interactive --trust-workspace --trust-all-tools`:
