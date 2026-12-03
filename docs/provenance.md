@@ -107,6 +107,7 @@ After each session the assistant ran the tests, type check and build itself befo
 | 54 | closing session: README brought up to date, `docs/architecture.md`, parent task checkboxes, the eight optional property tests of `mcp-gate` (2.4–2.6, 4.3–4.5, 4.7, 7.2) | `README.md`, `docs/architecture.md`, 8 test files, `packages/gate/src/render.ts` | 9.58 | gate 244 tests pass; `5f91478`. Property 9 found that the gate renderer could print an unvalidated URL; Kiro fixed the renderer |
 | 55 | third security review: the configuration check of session 53 missed the per-worktree configuration. Decision of the owner: the hooks execute no git and no other command. Kiro deleted `git.ts`, reads the branch from `.git/HEAD` as text and finds changed files with a bounded file walk; tests spy on every `child_process` export (Requirement 9.11 rewritten, task 8.6) | `packages/gate/src/{head-reader,bounded-walk}.ts`, `journal.ts`, 5 test files, `git.ts` and its test deleted, spec, README and architecture edits | 15.80 | core 276, gate 228, mcp 15, web 339 tests pass, `tsc` and build clean; `3a23606`. No non-test source file in the repository imports `child_process` |
 | 56 | README tagline restored to the original wording by owner decision; one line in README.md changed by Kiro | `README.md` (line 3) | n/a | committed as 276b75e |
+| 57 | kiro-cli, started by the assistant | assistant | README and architecture updated after the IDE hook verification of 3 December 2026 | `README.md`, `docs/architecture.md` | n/a | documentation only |
 
 MCP verification (2 December 2026, 17:50 CET), run by the assistant in this repository with
 `NECROPOLIS_FIXTURES=1 kiro-cli chat --v3 --no-interactive --trust-workspace --trust-all-tools`:
@@ -114,6 +115,14 @@ Kiro loaded `necropolis-mcp` from `.kiro/settings/mcp.json` and called both tool
 `check_package` (npm `request`: wreck, successor `got`) and `audit_manifest`
 (`fixtures/sample-package.json`: 15 packages, 7 wrecks, 4 contaminated). The transcript is kept
 outside the repository.
+
+IDE hook verification (3 December 2026), run by the owner in the Kiro IDE 1.5.37, not by an agent: with
+the project folder trusted and the window reloaded, the IDE agent was asked to run `npm install request`.
+The `deps-gate` hook blocked it, the agent quoted the deprecation evidence and the successor `got`, and
+`package.json` stayed unchanged; `report-on-stop` also ran. A probe hook log showed PreToolUse with
+`tool_name` `execute_bash` and `tool_input.command` `npm install request`; a chat screenshot also exists.
+A first attempt in the same window, opened before the folder was trusted and without a reload, ran no
+hooks. The log and screenshot are kept outside the repository.
 
 GitHub Pages: the owner set the Pages source to "GitHub Actions" in the repository settings on
 2 December 2026; the workflow from session 35 has deployed every push since.

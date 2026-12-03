@@ -158,17 +158,19 @@ The gate can be called by absolute path from any working directory. With `NECROP
 - Stdin carries `tool_name` (`execute_bash`), `tool_input.command` and `tool_input.cwd`. `tool_input.cwd` can be null, and then the top-level `cwd` is used.
 - The agent can call an absolute path (`/usr/bin/npm install request`) and chain commands (`cd app && npm install request`). The gate parses the whole string.
 
-### Kiro IDE: NOT YET VERIFIED (A5)
+### Kiro IDE 1.5.37: verified on 3 December 2026 (A5)
 
-Nothing above has been checked in the Kiro IDE. Until someone runs the checklist below, treat enforcement there as unverified.
+The owner checked the hooks in Kiro IDE 1.5.37 on 3 December 2026. With the project folder trusted and the window reloaded (Developer: Reload Window), the Pre Tool Use hook ran when the IDE agent was asked to run `npm install request`. The install was blocked, the agent quoted the deprecation evidence and the successor `got`, and `package.json` stayed unchanged. The Stop hook (`report-on-stop`) also ran. Evidence: a probe hook log showed PreToolUse with `tool_name` `execute_bash` and `tool_input.command` `npm install request`, and a chat screenshot.
 
-Manual checklist (status: **not yet run**):
+A first attempt in the same window, opened before the folder was trusted and without a reload, did not run the hooks. After adding or changing hooks, or trusting a folder, the IDE window must be reloaded.
 
-- [ ] The `deps-gate` hook loads in the IDE.
-- [ ] Matcher `shell` matches the IDE's shell tool.
-- [ ] Stdin carries `tool_input.command`.
-- [ ] A hook that exits 2 blocks the tool call.
-- [ ] A hook that exits 1 does not block it.
+Checklist:
+
+- [x] The `deps-gate` hook loads in the IDE (after trust and reload).
+- [x] Matcher `shell` matches the IDE's shell tool (`execute_bash`).
+- [x] Stdin carries `tool_input.command`.
+- [x] A hook that exits 2 blocks the tool call.
+- [ ] A hook that exits 1 does not block it (not run in the IDE; verified only in kiro-cli 3.8.1).
 
 ### No fallback hook
 
@@ -207,7 +209,7 @@ A repository can carry configuration that makes git run a program (`core.fsmonit
 | --- | --- |
 | `deps-gate` and `report-on-stop` in kiro-cli 3.8.1 (v3 engine, `--v3 --trust-workspace`) | Verified by probe on 2 December 2026 |
 | Exit code 2 blocks; exit code 1 does not | Verified in kiro-cli 3.8.1 |
-| Same hooks in the Kiro IDE | **Not verified** (checklist above, not run) |
+| Same hooks in the Kiro IDE 1.5.37 | Verified by the owner on 3 December 2026 (folder trusted, window reloaded); exit code 1 was not tested in the IDE |
 | Effect of a hook timeout on the tool call | **Not verified** |
 | Behaviour of an agent that is told to install the named successor | Observed in the probe, not guaranteed |
 | Core, gate, MCP server and web page | Covered by the test suites (unit and property-based, on fixtures) |

@@ -126,3 +126,17 @@
 - **Spec task files changed:** none
 - **Files changed this session:** `packages/web/src/contrast.test.ts`, `packages/web/src/reduced-motion.test.ts`
 
+## 2026-12-03T10:15:20.659Z — kiro-cli
+
+- **Session:** sess_d4d
+- **Branch or commit:** main
+- **Spec task files changed:** none
+- **Files changed this session:** `.kiro/hooks/ide-probe.json`
+
+## 2026-12-03T10:28:36.535Z — kiro-cli
+
+- **Session:** sess_860
+- **Branch or commit:** main
+- **Spec task files changed:** none
+- **Files changed this session:** `README.md`, `docs/architecture.md`, `docs/provenance.md`
+

@@ -20,7 +20,7 @@ The page offers a graveyard-orbit scene and a "Manifest" table that carries the 
 
 The three specs in `.kiro/specs/` (`core-analysis`, `orbit-scene`, `mcp-gate`) are implemented and all their tasks are closed. Input is `requirements.txt` and `package.json`, direct dependencies only. Built during Kiroween 2026 (from 25 November 2026).
 
-Not verified: the hooks have been run only with kiro-cli 3.8.1. Their behaviour in the Kiro IDE has not been checked (see [docs/architecture.md](docs/architecture.md)).
+Verified: the hooks ran with kiro-cli 3.8.1 (2 December 2026) and in Kiro IDE 1.5.37 (3 December 2026). In the IDE, with the project folder trusted and the window reloaded, `deps-gate` blocked `npm install request`, the agent quoted the deprecation evidence and the successor `got`, `package.json` stayed unchanged, and `report-on-stop` also ran. After you add or change hooks, or trust a folder, reload the IDE window (Developer: Reload Window); a window opened before the folder was trusted and not reloaded did not run the hooks. Details are in [docs/architecture.md](docs/architecture.md).
 
 ## Quick start
 
@@ -87,7 +87,7 @@ Verified with kiro-cli 3.8.1 (2 December 2026):
 
 - Hooks load only in the v3 engine. Scripted sessions need `--v3 --trust-workspace`. A v2 session skips the hook silently.
 - Only exit code 2 blocks a tool call. `--trust-all-tools` does not bypass the hook.
-- Kiro IDE behaviour is not verified.
+- Kiro IDE 1.5.37 (3 December 2026): both hooks ran, with the folder trusted and the window reloaded. Reload the window (Developer: Reload Window) after adding or changing hooks or trusting a folder.
 
 ## Background audio
 
