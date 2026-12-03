@@ -105,3 +105,10 @@
 - **Spec task files changed:** none
 - **Files changed this session:** `packages/core/src/audit.robust.test.ts`, `packages/web/src/live.robust.test.ts`
 
+## 2026-12-03T09:42:10.116Z — kiro-cli
+
+- **Session:** sess_e32
+- **Branch or commit:** main
+- **Spec task files changed:** none
+- **Files changed this session:** `packages/core/src/audit.npm-time.regress.test.ts`, `packages/core/src/audit.osv-shape.regress.test.ts`, `packages/core/src/sources/npm.ts`, `packages/core/src/sources/osv.ts`
+

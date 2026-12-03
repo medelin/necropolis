@@ -102,6 +102,14 @@ async function sha256Hex(text: string): Promise<string> {
 // Batch query
 // ---------------------------------------------------------------------------
 
+function isBatchResponse(value: unknown): value is OsvBatchResponse {
+  return (
+    typeof value === "object" &&
+    value !== null &&
+    Array.isArray((value as { results?: unknown }).results)
+  );
+}
+
 /**
  * Query OSV.dev for known vulnerabilities of every pinned package in one
  * batch request (Req 5.1–5.4).
@@ -155,7 +163,8 @@ export async function fetchOsvDataDetailed(
 
   if (cached !== undefined) {
     try {
-      doc = JSON.parse(cached) as OsvBatchResponse;
+      const parsed: unknown = JSON.parse(cached);
+      if (isBatchResponse(parsed)) doc = parsed;
     } catch {
       // Corrupt cache entry — fall through and refetch.
     }
@@ -203,7 +212,9 @@ export async function fetchOsvDataDetailed(
     let text: string;
     try {
       text = await response.text();
-      doc = JSON.parse(text) as OsvBatchResponse;
+      const parsed: unknown = JSON.parse(text);
+      if (!isBatchResponse(parsed)) throw new Error("unexpected shape");
+      doc = parsed;
     } catch {
       evidence.push({
         fact: "OSV querybatch response could not be parsed as JSON",

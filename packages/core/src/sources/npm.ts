@@ -33,8 +33,15 @@ interface NpmFullDoc {
   name?: string;
   "dist-tags"?: { latest?: string };
   versions?: Record<string, { deprecated?: string }>;
-  time?: Record<string, string>;
+  time?: Record<string, unknown>;
   repository?: { url?: string } | string;
+}
+
+/** A usable publish date: a string that `Date.parse` accepts. */
+function validDate(value: unknown): string | undefined {
+  return typeof value === "string" && !Number.isNaN(Date.parse(value))
+    ? value
+    : undefined;
 }
 
 // ---------------------------------------------------------------------------
@@ -228,8 +235,8 @@ export async function fetchNpmDataDetailed(
   // Publish date of the latest version, from the full document's time map.
   const distLatest = fullDoc?.["dist-tags"]?.latest;
   const latestPublishedAt =
-    fullDoc?.time?.[latestVersion] ??
-    (distLatest !== undefined ? fullDoc?.time?.[distLatest] : undefined) ??
+    validDate(fullDoc?.time?.[latestVersion]) ??
+    (distLatest !== undefined ? validDate(fullDoc?.time?.[distLatest]) : undefined) ??
     "";
 
   const deprecatedPinned =
