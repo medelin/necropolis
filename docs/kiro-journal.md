@@ -98,3 +98,10 @@
 - **Spec task files changed:** none
 - **Files changed this session:** `packages/core/src/audit.gaps.test.ts`, `packages/core/src/parsers/parsers.gaps.test.ts`, `packages/core/src/scoring/scorer.gaps.test.ts`, `packages/core/src/sources/concurrency.gaps.test.ts`, `packages/gate/src/file-cache.gaps.test.ts`, `packages/gate/src/gate.gaps.test.ts`, `packages/gate/src/validate-name.gaps.test.ts`
 
+## 2026-12-03T09:26:31.496Z — kiro-cli
+
+- **Session:** sess_20f
+- **Branch or commit:** main
+- **Spec task files changed:** none
+- **Files changed this session:** `packages/core/src/audit.robust.test.ts`, `packages/web/src/live.robust.test.ts`
+
