@@ -77,3 +77,10 @@
 - **Spec task files changed:** mcp-gate
 - **Files changed this session:** `.kiro/specs/mcp-gate/tasks.md`
 
+## 2026-12-03T08:47:03.409Z — kiro-cli
+
+- **Session:** sess_c59
+- **Branch or commit:** main
+- **Spec task files changed:** none
+- **Files changed this session:** `.kiro/agents/necropolis-engineer.json`, `.kiro/steering/testing.md`
+
