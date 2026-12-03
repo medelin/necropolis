@@ -147,3 +147,10 @@
 - **Spec task files changed:** none
 - **Files changed this session:** `.github/workflows/ci.yml`, `README.md`, `docs/provenance.md`
 
+## 2026-12-03T12:53:18.592Z — kiro-cli
+
+- **Session:** sess_3e6
+- **Branch or commit:** main
+- **Spec task files changed:** none
+- **Files changed this session:** `packages/core/src/scoring/scorer.ts`, `packages/core/src/scoring/scorer.unknown-successor.test.ts`, `packages/web/src/contrast.test.ts`, `packages/web/styles/base.css`, `packages/web/styles/report.css`, `packages/web/styles/tokens.css`
+

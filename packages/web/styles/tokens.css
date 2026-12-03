@@ -7,6 +7,7 @@
   --panel: #0e1424;    /* panels, table, header */
   --nebula: #1b1440;   /* background gradient (decoration only) */
   --line: #2a3350;     /* orbit lines and borders (never carry content) */
+  --control-line: #5a6890; /* borders of text areas and the file input (3:1 non-text contrast) */
   --text: #e8ecf5;     /* body text */
   --muted: #9aa3b8;    /* secondary text */
   --hull: #aab3c5;     /* live ships */

@@ -124,18 +124,16 @@ const PAIRS: Pair[] = [
   })),
   // Control boundaries that are the only visual cue of the control (SC 1.4.11): text areas and the file input.
   {
-    fg: 'line',
+    fg: 'control-line',
     bg: 'panel',
     kind: 'large-or-ui',
     where: 'base.css textarea, input[type=file] border on --panel (input-panel)',
-    defect: '--line #2a3350 on --panel #0e1424 is 1.48:1',
   },
   {
-    fg: 'line',
+    fg: 'control-line',
     bg: 'void',
     kind: 'large-or-ui',
     where: 'report.css .report-text border on --void',
-    defect: '--line #2a3350 on --void #05070d is 1.62:1',
   },
 ];
 

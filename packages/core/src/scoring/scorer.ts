@@ -122,8 +122,8 @@ export function scorePackage(
       evidence,
       epitaph: '',
     };
-    unknownPkg.epitaph = renderEpitaph(unknownPkg);
     if (successor) unknownPkg.successor = successor;
+    unknownPkg.epitaph = renderEpitaph(unknownPkg);
     return unknownPkg;
   }
 

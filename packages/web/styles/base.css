@@ -54,7 +54,7 @@ input, textarea, select, button {
 
 input[type='file'], textarea {
   background: var(--panel);
-  border: 1px solid var(--line);
+  border: 1px solid var(--control-line);
   border-radius: 4px;
   padding: 0.4rem 0.6rem;
 }
