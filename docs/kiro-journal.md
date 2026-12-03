@@ -84,3 +84,10 @@
 - **Spec task files changed:** none
 - **Files changed this session:** `.kiro/agents/necropolis-engineer.json`, `.kiro/steering/testing.md`
 
+## 2026-12-03T09:00:48.009Z — kiro-cli
+
+- **Session:** sess_68c
+- **Branch or commit:** main
+- **Spec task files changed:** none
+- **Files changed this session:** `docs/architecture.md`
+

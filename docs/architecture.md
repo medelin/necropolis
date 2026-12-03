@@ -25,6 +25,58 @@ packages/mcp    necropolis-mcp, stdio MCP server                              ->
 
 `necropolis-mcp` registers two tools, `check_package` and `audit_manifest`, and is listed in `.kiro/settings/mcp.json`. In live mode it uses Node `fetch`, the system clock and the same file cache as the gate (`~/.cache/necropolis/`, 24 hours). It is independent of the gate: deleting `packages/mcp` does not affect the hooks.
 
+## Data flow
+
+```mermaid
+flowchart TD
+    M["Manifest text<br/>requirements.txt or package.json"] --> P["parsers/<br/>parseRequirements, parsePackageJson"]
+    P -->|"entries (cut at 150), warnings"| A["audit() in core/src/audit.ts"]
+    A --> R["registry clients (sources/)<br/>pypi.ts, npm.ts via lookupRegistry"]
+    A --> O["OSV client (sources/osv.ts)<br/>fetchOsvDataDetailed"]
+    A --> S["data/successors.json<br/>loadSuccessors"]
+    F["Injected fetch (6 at a time, 10 s timeout)<br/>or recorded fixtures"] -.-> R
+    F -.-> O
+    R --> SC["scoring/<br/>scorePackage, epitaph"]
+    O --> SC
+    S --> SC
+    SC --> AR["AuditResult<br/>summary, packages, warnings"]
+    AR --> W["Web: SVG scene and Manifest table<br/>(Ship's log dialog, Copy report)"]
+    AR --> G["Gate CLI: gate audit<br/>(Markdown report on stdout)"]
+    AR --> MCP["MCP server: audit_manifest<br/>(structured result and Markdown)"]
+    AR -.->|"report/ renderMarkdown"| G
+    AR -.->|"report/ renderMarkdown"| MCP
+```
+
+`checkPackage()` runs the same lookup, OSV query and scoring for one package. The gate hook and the MCP tool `check_package` call it instead of `audit()`.
+
+## Status model
+
+```mermaid
+stateDiagram-v2
+    [*] --> unknown: registry returned no data or 404
+    [*] --> wreck: explicit signal (npm deprecated, PyPI yanked, classifier Inactive)
+    [*] --> alive: last release within 24 months
+    [*] --> adrift: 24 to 48 months of silence
+    [*] --> wreck_presumed: more than 48 months of silence
+
+    state "wreck (presumed lost)" as wreck_presumed
+```
+
+The state is decided in the order above, first match wins (`scorePackage` in `core/src/scoring/scorer.ts`). The two thresholds are `config.ADRIFT_MONTHS` (24) and `config.WRECK_MONTHS` (48) in `core/src/config.ts`. An age of exactly 24 months is `alive`, exactly 48 is `adrift`. A missing or unparsable release date counts as silence beyond 48 months.
+
+`contaminated` is a flag beside the state, not a state:
+
+```mermaid
+flowchart LR
+    S["any state except unknown"] --> Q{"pinned version<br/>and advisories<br/>from OSV or registry?"}
+    Q -->|no| C0["contaminated = false, 0 rings"]
+    Q -->|"1-2 advisories"| C1["contaminated, 1 ring"]
+    Q -->|"3-5"| C2["contaminated, 2 rings"]
+    Q -->|"6 or more"| C3["contaminated, 3 rings"]
+```
+
+A package with state `unknown` is never contaminated (0 rings). The gate blocks an install when the state is `wreck` or the package is contaminated. `alive`, `adrift` and `unknown` alone do not block.
+
 ## Install-time enforcement (deps-gate)
 
 ### Hook flow
@@ -39,6 +91,52 @@ agent shell call
 ```
 
 The hook runs for every shell call. `hook-check` reads `tool_input.command` from stdin and parses the whole string. A command with no install command exits 0 at once, before the Core, the cache or any network code is loaded. The gate never executes the command line.
+
+### Hook sequence
+
+```mermaid
+sequenceDiagram
+    participant Agent
+    participant Kiro as Kiro PreToolUse hook deps-gate
+    participant Hook as gate hook-check
+    participant Parse as parseCommandLine
+    participant Gate as runGate
+    participant Core as core checkPackage
+    participant Src as File cache or fixtures
+    participant Reg as Registries and OSV.dev
+
+    Agent->>Kiro: shell tool call
+    Kiro->>Hook: event JSON on stdin
+    Hook->>Parse: tool_input.command (text only)
+    alt no install request and no notes
+        Hook-->>Kiro: exit 0 (allow, Core not loaded)
+    else install named
+        Hook->>Gate: load gate.js, runGate(commandLine, deps)
+        loop each package, in command-line order
+            Gate->>Gate: validate name and version
+            Gate->>Core: checkPackage(ecosystem, name, version)
+            Core->>Src: look up registry and OSV data
+            alt NECROPOLIS_FIXTURES=1
+                Src-->>Core: recorded fixture
+            else cache hit (24 h)
+                Src-->>Core: cached response
+            else cache miss
+                Src->>Reg: fetch
+                Reg-->>Src: response or failure
+                Src-->>Core: response (failure gives state unknown)
+            end
+            Core-->>Gate: state, contaminated, evidence, successor
+        end
+        Gate-->>Hook: GateResult, verdict allow or block
+        alt verdict block (wreck or contaminated)
+            Hook-->>Kiro: exit 2, block message on stderr
+            Kiro-->>Agent: stderr verbatim: evidence, successor with source, "Install X instead."
+        else verdict allow
+            Hook-->>Kiro: exit 0, notes on stderr if any
+        end
+    end
+    Note over Hook: After 10 s, an internal error or unusable event input: note on stderr, exit 0 (fail open)
+```
 
 ### Exit codes
 
