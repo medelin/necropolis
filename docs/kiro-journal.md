@@ -70,3 +70,10 @@
 - **Spec task files changed:** none
 - **Files changed this session:** `docs/provenance.md`
 
+## 2026-12-03T08:38:04.713Z — kiro-cli
+
+- **Session:** sess_2ca
+- **Branch or commit:** main
+- **Spec task files changed:** mcp-gate
+- **Files changed this session:** `.kiro/specs/mcp-gate/tasks.md`
+
