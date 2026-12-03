@@ -91,3 +91,10 @@
 - **Spec task files changed:** none
 - **Files changed this session:** `docs/architecture.md`
 
+## 2026-12-03T09:11:30.152Z — kiro-cli
+
+- **Session:** sess_52a
+- **Branch or commit:** main
+- **Spec task files changed:** none
+- **Files changed this session:** `packages/core/src/audit.gaps.test.ts`, `packages/core/src/parsers/parsers.gaps.test.ts`, `packages/core/src/scoring/scorer.gaps.test.ts`, `packages/core/src/sources/concurrency.gaps.test.ts`, `packages/gate/src/file-cache.gaps.test.ts`, `packages/gate/src/gate.gaps.test.ts`, `packages/gate/src/validate-name.gaps.test.ts`
+
